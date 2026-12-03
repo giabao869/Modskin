@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,24 +28,31 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
+import com.example.data.AdbWifiClient
 import com.example.data.DownloadState
 import com.example.data.FirestoreSyncRepository
+import com.example.data.LqEnvironmentBridge
 import com.example.data.MainTab
 import com.example.data.MediaFireDownloader
 import com.example.data.SavedModEntity
 import com.example.data.SettingsDataStore
+import com.example.shizuku.ShizukuBridgeManager
 import com.example.ui.AppCoreViewModel
 import com.example.ui.CloudSyncViewModel
 import com.example.ui.CloudUiState
 import com.example.ui.components.DownloadConfirmBottomSheet
 import com.example.ui.components.FloatingPillBottomBar
+import com.example.ui.screens.FixLqScreen
 import com.example.ui.screens.ModSkinScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UpdateScreen
@@ -79,18 +87,34 @@ private fun ProModSkinApp() {
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
+                val appCtx = app.applicationContext
                 AppCoreViewModel(
-                    downloader = MediaFireDownloader(app.applicationContext),
-                    settingsDataStore = SettingsDataStore(app.applicationContext)
+                    downloader = MediaFireDownloader(appCtx),
+                    settingsDataStore = SettingsDataStore(appCtx),
+                    bridge = LqEnvironmentBridge(appCtx),
+                    shizukuManager = ShizukuBridgeManager(appCtx),
+                    adbClient = AdbWifiClient(appCtx)
                 )
             }
         }
     )
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, coreViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                coreViewModel.refreshEnvironmentStatuses()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
-    // Silent auto sign-in attempt on startup if user previously authorized Google Sign-In
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
             context = context,
@@ -152,6 +176,14 @@ private fun ProModMainScaffold(
     val downloadStates by coreViewModel.downloadStates.collectAsStateWithLifecycle()
     val localPrefs by coreViewModel.localPreferences.collectAsStateWithLifecycle()
     val statusBanner by coreViewModel.statusBanner.collectAsStateWithLifecycle()
+    val gameStatus by coreViewModel.gameStatus.collectAsStateWithLifecycle()
+    val shizukuStatus by coreViewModel.shizukuStatus.collectAsStateWithLifecycle()
+    val shizukuConnectionState by coreViewModel.shizukuConnectionState.collectAsStateWithLifecycle()
+    val adbProbeResult by coreViewModel.adbProbeResult.collectAsStateWithLifecycle()
+    val isProbingAdb by coreViewModel.isProbingAdb.collectAsStateWithLifecycle()
+    val browserState by coreViewModel.browserState.collectAsStateWithLifecycle()
+    val bridgeBusy by coreViewModel.bridgeBusy.collectAsStateWithLifecycle()
+    val bridgeActionResult by coreViewModel.bridgeActionResult.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -193,6 +225,7 @@ private fun ProModMainScaffold(
                         MainTab.MOD_SKIN -> ModSkinScreen(
                             selectedFilter = selectedFilter,
                             openedCategory = openedCategory,
+                            executionMethod = localPrefs.executionMethod,
                             builtInPacks = coreViewModel.builtInPacks,
                             savedMods = savedMods,
                             downloadStates = downloadStates,
@@ -202,6 +235,11 @@ private fun ProModMainScaffold(
                             onOpenCategory = coreViewModel::openCategory,
                             onCloseCategory = coreViewModel::closeCategory,
                             onTapPackForDownload = coreViewModel::requestDownloadConfirmation,
+                            onInjectPack = { pack ->
+                                coreViewModel.injectPackIntoLq(pack)
+                                coreViewModel.closeCategory()
+                                coreViewModel.selectTab(MainTab.FIX_LQ)
+                            },
                             onSaveCustomMod = { title, category, fileName, url, note ->
                                 cloudViewModel?.saveCustomMod(
                                     title = title,
@@ -209,7 +247,7 @@ private fun ProModMainScaffold(
                                     downloadUrl = url,
                                     fileName = fileName,
                                     note = note,
-                                    onResult = { /* surfaced via CloudSyncViewModel */ }
+                                    onResult = { /* handled via CloudSyncViewModel */ }
                                 )
                             },
                             onDeleteSavedMod = { modId ->
@@ -221,6 +259,43 @@ private fun ProModMainScaffold(
                             }
                         )
 
+                        MainTab.FIX_LQ -> FixLqScreen(
+                            preferences = localPrefs,
+                            gameStatus = gameStatus,
+                            shizukuStatus = shizukuStatus,
+                            shizukuConnectionState = shizukuConnectionState,
+                            adbProbeResult = adbProbeResult,
+                            isProbingAdb = isProbingAdb,
+                            browserState = browserState,
+                            bridgeBusy = bridgeBusy,
+                            bridgeActionResult = bridgeActionResult,
+                            builtInPacks = coreViewModel.builtInPacks,
+                            bridge = coreViewModel.bridge,
+                            onRefreshStatus = coreViewModel::refreshEnvironmentStatuses,
+                            onConnectShizuku = {
+                                coreViewModel.connectShizukuAndAutoNavigate(switchToFixLqTab = false)
+                            },
+                            onConnectAdb = {
+                                coreViewModel.updateAdbEndpointAndTest(
+                                    host = localPrefs.adbHost,
+                                    port = localPrefs.adbPort,
+                                    switchToFixLqTab = false
+                                )
+                            },
+                            onSafTreeSelected = coreViewModel::saveSafTreeUri,
+                            onJumpToGameDir = coreViewModel::jumpToLqGameDirectory,
+                            onOpenBrowserEntry = coreViewModel::openBrowserEntry,
+                            onNavigateUpDir = coreViewModel::navigateUpDirectory,
+                            onRefreshDir = coreViewModel::refreshCurrentDirectory,
+                            onDeleteBrowserEntry = coreViewModel::deleteBrowserEntry,
+                            onInjectPack = coreViewModel::injectPackIntoLq,
+                            onRunCleanAction = coreViewModel::runFixCleanAction,
+                            onOpenExecutionSettings = {
+                                coreViewModel.selectTab(MainTab.SETTINGS)
+                            },
+                            onClearResult = coreViewModel::clearBridgeActionResult
+                        )
+
                         MainTab.UPDATE -> UpdateScreen(
                             downloadStates = downloadStates,
                             downloadedPackIds = localPrefs.downloadedPackIds
@@ -229,6 +304,24 @@ private fun ProModMainScaffold(
                         MainTab.SETTINGS -> SettingsScreen(
                             currentUser = currentUser,
                             preferences = localPrefs,
+                            gameStatus = gameStatus,
+                            shizukuStatus = shizukuStatus,
+                            shizukuConnectionState = shizukuConnectionState,
+                            adbProbeResult = adbProbeResult,
+                            isProbingAdb = isProbingAdb,
+                            bridge = coreViewModel.bridge,
+                            onSelectExecutionMethod = coreViewModel::setExecutionMethod,
+                            onConnectShizuku = {
+                                coreViewModel.connectShizukuAndAutoNavigate(switchToFixLqTab = true)
+                            },
+                            onTestAdbEndpoint = { host, port ->
+                                coreViewModel.updateAdbEndpointAndTest(
+                                    host = host,
+                                    port = port,
+                                    switchToFixLqTab = true
+                                )
+                            },
+                            onSafTreeSelected = coreViewModel::saveSafTreeUri,
                             onToggleNotify = { enabled ->
                                 coreViewModel.setNotifyOnComplete(enabled)
                                 cloudViewModel?.syncSettings(enabled, localPrefs.autoResolveDirectLink)

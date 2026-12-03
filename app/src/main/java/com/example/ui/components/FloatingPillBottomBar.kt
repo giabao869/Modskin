@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,13 +16,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.MainTab
 import com.example.ui.theme.LimeVolt
@@ -58,17 +61,17 @@ fun FloatingPillBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
+                .clip(RoundedCornerShape(30.dp))
                 .background(NavPillBackground.copy(alpha = 0.96f))
-                .border(1.dp, NavPillBorder, RoundedCornerShape(50))
+                .border(1.dp, NavPillBorder, RoundedCornerShape(30.dp))
                 .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavPillItem(
@@ -80,6 +83,16 @@ fun FloatingPillBottomBar(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("nav_tab_mod_skin")
+            )
+            NavPillItem(
+                label = stringResource(R.string.tab_fix_lq),
+                selectedIcon = Icons.Rounded.Build,
+                unselectedIcon = Icons.Outlined.Build,
+                selected = selectedTab == MainTab.FIX_LQ,
+                onClick = { onSelectTab(MainTab.FIX_LQ) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("nav_tab_fix_lq")
             )
             NavPillItem(
                 label = stringResource(R.string.tab_update),
@@ -125,16 +138,16 @@ private fun NavPillItem(
         label = "nav_pill_fg"
     )
 
-    Row(
+    Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(50.dp)
-            .clip(RoundedCornerShape(50))
+            .height(54.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(containerColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else unselectedIcon,
@@ -142,11 +155,12 @@ private fun NavPillItem(
             tint = contentColor,
             modifier = Modifier.size(20.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             color = contentColor,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

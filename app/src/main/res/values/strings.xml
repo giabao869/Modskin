@@ -1,7 +1,8 @@
 <resources>
     <string name="app_name">Pro Mod Skin</string>
-    <string name="main_features_title">Tính năng chính</string>
+    <string name="main_features_title">Kho Mod Skin LQ</string>
     <string name="tab_mod_skin">Mod Skin</string>
+    <string name="tab_fix_lq">Fix LQ</string>
     <string name="tab_update">Update</string>
     <string name="tab_settings">Cài đặt</string>
     <string name="filter_all">Tất cả</string>

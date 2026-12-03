@@ -17,8 +17,36 @@ import com.google.firebase.firestore.ServerTimestamp
 
 enum class MainTab {
     MOD_SKIN,
+    FIX_LQ,
     UPDATE,
     SETTINGS
+}
+
+enum class ExecutionMethod(
+    val title: String,
+    val shortBadge: String,
+    val subtitle: String
+) {
+    STANDARD_SAF(
+        title = "Tiêu chuẩn (SAF Android)",
+        shortBadge = "SAF",
+        subtitle = "Cấp quyền thư mục Android/data qua bộ chọn hệ thống Android, không cần Root hay PC."
+    ),
+    SHIZUKU(
+        title = "Shizuku (Không cần Root)",
+        shortBadge = "Shizuku",
+        subtitle = "Dùng dịch vụ Shizuku để đọc, sửa và nạp tệp trực tiếp vào Android/data trên Android 11–15."
+    ),
+    ADB_WIFI(
+        title = "ADB WiFi (Gỡ lỗi không dây)",
+        shortBadge = "ADB WiFi",
+        subtitle = "Kết nối cổng gỡ lỗi không dây (Wireless Debugging) để đẩy tệp và dọn tài nguyên trực tiếp vào LQ."
+    );
+
+    companion object {
+        fun fromRaw(raw: String?): ExecutionMethod =
+            entries.firstOrNull { it.name == raw } ?: STANDARD_SAF
+    }
 }
 
 enum class ModCategoryFilter(val label: String) {
@@ -29,6 +57,7 @@ enum class ModCategoryFilter(val label: String) {
 
 enum class ModCategoryKey(
     val title: String,
+    val tag: String,
     val description: String,
     val filter: ModCategoryFilter,
     val cardColor: Color,
@@ -36,6 +65,7 @@ enum class ModCategoryKey(
 ) {
     SKIN_CO_BAN(
         title = "Skin cơ bản",
+        tag = "Phổ biến",
         description = "Áp dụng được nhiều skin, tỉ lệ lỗi mạng khoảng 20%.",
         filter = ModCategoryFilter.SKIN_LQ,
         cardColor = CardHeroIndigo,
@@ -43,36 +73,42 @@ enum class ModCategoryKey(
     ),
     SKIN_AN_TOAN(
         title = "Skin an toàn",
+        tag = "Ổn định",
         description = "Không lỗi mạng, đổi lại là thiếu hiệu ứng.",
         filter = ModCategoryFilter.SKIN_LQ,
         cardColor = CardSafeGreen
     ),
     GOI_SKIN(
         title = "Gói skin",
+        tag = "Trọn bộ",
         description = "Bản tùy biến đóng sẵn thành một gói, không chỉnh sửa được.",
         filter = ModCategoryFilter.SKIN_LQ,
         cardColor = CardPackBrown
     ),
     SKIN_SANG_TAO(
         title = "Skin sáng tạo",
+        tag = "Cộng đồng",
         description = "Các bản chế model và hiệu ứng do cộng đồng làm.",
         filter = ModCategoryFilter.COMMUNITY,
         cardColor = CardCreativePlum
     ),
     TUY_BIEN_BAN_DO(
         title = "Tùy biến bản đồ",
+        tag = "Map Mod",
         description = "Thay bản đồ trong trò chơi thành một bản đồ hoàn toàn mới.",
         filter = ModCategoryFilter.COMMUNITY,
         cardColor = CardMapCobalt
     ),
     SKIN_NANG_CAO(
         title = "Skin nâng cao",
+        tag = "Hiệu ứng HD",
         description = "Mở hiệu ứng ở mức HD cho toàn bộ cài đặt.",
         filter = ModCategoryFilter.SKIN_LQ,
         cardColor = CardHdOlive
     ),
     SKIN_THAP_CAM(
         title = "Skin thập cẩm",
+        tag = "Mix Skill",
         description = "Trộn ngoại hình và hiệu ứng của mọi skin, tỉ lệ lỗi mạng cao.",
         filter = ModCategoryFilter.COMMUNITY,
         cardColor = CardMixBronze
@@ -96,6 +132,13 @@ data class SkinPackItem(
     val description: String,
     val isUserCustom: Boolean = false,
     val downloaded: Boolean = false
+)
+
+data class RemoteDirEntry(
+    val name: String,
+    val pathOrUri: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long = 0L
 )
 
 data class UpdateChangelogEntry(
@@ -165,21 +208,42 @@ object BuiltInModCatalog {
             displayUrl = ALLAIN_VTK_DISPLAY_URL,
             fileName = "[adr] 30-11 Allain Vtk dạng thần.zip",
             versionTag = "30-11 • ADR • MediaFire",
-            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng thần cho Android. Nhấn để mở menu xác nhận tải trực tiếp về thư mục Downloads."
+            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng thần cho Android. Hỗ trợ tải về máy và giải nén nạp qua phương thức đã chọn."
         )
     )
 
     val changelogEntries: List<UpdateChangelogEntry> = listOf(
         UpdateChangelogEntry(
-            version = "v1.0.0",
+            version = "v1.2.0",
             date = "03/12/2026",
             badge = "Mới nhất",
-            title = "Ra mắt Pro Mod Skin",
+            title = "Hoàn thiện Shizuku UserService, ADB WiFi & Tự mở thư mục LQ",
             highlights = listOf(
-                "Thêm tệp mod mới: [adr] 30-11 Allain Vtk dạng thần.zip vào mục đầu tiên Skin cơ bản (Skin LQ) kèm menu xác nhận tải về máy.",
-                "Thiết kế giao diện tối hiện đại với 3 tab chính: Mod Skin, Update và Cài đặt.",
-                "Chia danh mục bo tròn đều đẹp trong Mod Skin LQ: Skin cơ bản, Skin an toàn, Gói skin, Skin sáng tạo (Cộng đồng), Tùy biến bản đồ, Skin nâng cao và Skin thập cẩm.",
-                "Tích hợp đăng nhập Google an toàn bằng Credential Manager và đồng bộ tùy chọn người dùng trong mục Cài đặt."
+                "Tích hợp Shizuku SDK thật với AIDL UserService: tự động chuyển thẳng tới /storage/emulated/0/Android/data/com.garena.game.kgvn ngay khi kết nối.",
+                "Bổ sung trình duyệt thư mục LQ trực tiếp (mở thư mục con, quay lại, xóa tệp/thư mục mod, giải nén ZIP vào đúng thư mục đang mở).",
+                "Hoàn thiện giao thức ADB WiFi TCP với khóa RSA để liệt kê, giải nén ZIP và dọn tệp game không dây.",
+                "Nâng cấp trình nạp SAF cho phép duyệt sâu vào từng thư mục con trong Android/data."
+            )
+        ),
+        UpdateChangelogEntry(
+            version = "v1.1.0",
+            date = "03/12/2026",
+            badge = "Trước đó",
+            title = "Thêm Fix LQ, Phương thức chạy & Giao diện mới",
+            highlights = listOf(
+                "Thêm tab mới Fix LQ: kiểm tra gói game Liên Quân, giải nén & nạp gói mod đã tải, dọn tệp mod lỗi mạng qua SAF / Shizuku / ADB WiFi.",
+                "Thêm mục Cài đặt phương thức chạy: chọn giữa Tiêu chuẩn (SAF), Shizuku hoặc ADB WiFi.",
+                "Làm mới thiết kế menu Kho Mod Skin LQ theo phong cách thẻ bento hiện đại."
+            )
+        ),
+        UpdateChangelogEntry(
+            version = "v1.0.0",
+            date = "03/12/2026",
+            badge = "Ra mắt",
+            title = "Khởi tạo Pro Mod Skin",
+            highlights = listOf(
+                "Thêm tệp mod [adr] 30-11 Allain Vtk dạng thần.zip vào mục Skin cơ bản kèm menu xác nhận tải về máy.",
+                "Tích hợp Đăng nhập Google bằng Credential Manager và đồng bộ Firestore trong mục Cài đặt."
             )
         )
     )

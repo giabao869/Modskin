@@ -27,7 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -48,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -56,13 +59,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DownloadState
+import com.example.data.ExecutionMethod
 import com.example.data.ModCategoryFilter
 import com.example.data.ModCategoryKey
 import com.example.data.SavedModEntity
 import com.example.data.SkinPackItem
 import com.example.ui.components.AddCustomModDialog
 import com.example.ui.components.CategoryLineArtwork
-import com.example.ui.components.CircularArrowBadge
 import com.example.ui.components.HeroMosaicBackground
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.LimeVolt
@@ -79,6 +82,7 @@ import com.example.ui.theme.TextSecondary
 fun ModSkinScreen(
     selectedFilter: ModCategoryFilter,
     openedCategory: ModCategoryKey?,
+    executionMethod: ExecutionMethod,
     builtInPacks: List<SkinPackItem>,
     savedMods: List<SavedModEntity>,
     downloadStates: Map<String, DownloadState>,
@@ -88,6 +92,7 @@ fun ModSkinScreen(
     onOpenCategory: (ModCategoryKey) -> Unit,
     onCloseCategory: () -> Unit,
     onTapPackForDownload: (SkinPackItem) -> Unit,
+    onInjectPack: (SkinPackItem) -> Unit,
     onSaveCustomMod: (title: String, category: ModCategoryKey, fileName: String, url: String, note: String?) -> Unit,
     onDeleteSavedMod: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -101,10 +106,14 @@ fun ModSkinScreen(
         if (activeCategory == null) {
             ModSkinOverviewGrid(
                 selectedFilter = selectedFilter,
+                executionMethod = executionMethod,
                 builtInPacks = builtInPacks,
+                downloadedPackIds = downloadedPackIds,
+                downloadStates = downloadStates,
                 onSelectFilter = onSelectFilter,
                 onOpenCategory = onOpenCategory,
-                onQuickOpenFeaturedPack = { pack -> onTapPackForDownload(pack) }
+                onQuickOpenFeaturedPack = onTapPackForDownload,
+                onOpenExecutionSettings = onNavigateToSettings
             )
         } else {
             BackHandler { onCloseCategory() }
@@ -117,6 +126,7 @@ fun ModSkinScreen(
                 isSignedIn = isSignedIn,
                 onBack = onCloseCategory,
                 onTapPack = onTapPackForDownload,
+                onInjectPack = onInjectPack,
                 onSaveCustomMod = { title, fileName, url, note ->
                     onSaveCustomMod(title, activeCategory, fileName, url, note)
                 },
@@ -130,10 +140,14 @@ fun ModSkinScreen(
 @Composable
 private fun ModSkinOverviewGrid(
     selectedFilter: ModCategoryFilter,
+    executionMethod: ExecutionMethod,
     builtInPacks: List<SkinPackItem>,
+    downloadedPackIds: Set<String>,
+    downloadStates: Map<String, DownloadState>,
     onSelectFilter: (ModCategoryFilter) -> Unit,
     onOpenCategory: (ModCategoryKey) -> Unit,
-    onQuickOpenFeaturedPack: (SkinPackItem) -> Unit
+    onQuickOpenFeaturedPack: (SkinPackItem) -> Unit,
+    onOpenExecutionSettings: () -> Unit
 ) {
     val visibleCategories = remember(selectedFilter) {
         when (selectedFilter) {
@@ -161,10 +175,11 @@ private fun ModSkinOverviewGrid(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 110.dp
+                bottom = 116.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Original Pro Mod Skin Header + Active Execution Method Badge
             item {
                 Row(
                     modifier = Modifier
@@ -173,20 +188,38 @@ private fun ModSkinOverviewGrid(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(R.string.main_features_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
-                    )
-                    Box(
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.main_features_title),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+
+                    Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(LimeVolt.copy(alpha = 0.14f))
-                            .border(1.dp, LimeVolt.copy(alpha = 0.35f), RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .background(SurfaceCard)
+                            .border(1.dp, LimeVolt.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .clickable(onClick = onOpenExecutionSettings)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .testTag("header_execution_badge"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(LimeVolt)
+                        )
                         Text(
-                            text = "MOD SKIN LQ",
+                            text = executionMethod.shortBadge,
                             style = MaterialTheme.typography.labelMedium,
                             color = LimeVolt,
                             fontWeight = FontWeight.Bold
@@ -201,7 +234,7 @@ private fun ModSkinOverviewGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
-                        .background(SurfaceCard.copy(alpha = 0.9f))
+                        .background(SurfaceCard.copy(alpha = 0.92f))
                         .border(1.dp, SurfaceBorder, RoundedCornerShape(50))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -244,9 +277,12 @@ private fun ModSkinOverviewGrid(
 
             if (heroCategory != null) {
                 item {
-                    HeroModCard(
+                    ModernHeroSpotlightCard(
                         category = heroCategory,
                         featuredPack = featuredPack,
+                        isFeaturedDownloaded = featuredPack != null &&
+                            (downloadedPackIds.contains(featuredPack.id) ||
+                                downloadStates[featuredPack.id] is DownloadState.Completed),
                         onOpenCategory = { onOpenCategory(heroCategory) },
                         onQuickTapPack = { pack -> onQuickOpenFeaturedPack(pack) }
                     )
@@ -259,7 +295,7 @@ private fun ModSkinOverviewGrid(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     pair.forEach { category ->
-                        GridModCard(
+                        ModernBentoCategoryCard(
                             category = category,
                             onClick = { onOpenCategory(category) },
                             modifier = Modifier.weight(1f)
@@ -275,9 +311,10 @@ private fun ModSkinOverviewGrid(
 }
 
 @Composable
-private fun HeroModCard(
+private fun ModernHeroSpotlightCard(
     category: ModCategoryKey,
     featuredPack: SkinPackItem?,
+    isFeaturedDownloaded: Boolean,
     onOpenCategory: () -> Unit,
     onQuickTapPack: (SkinPackItem) -> Unit
 ) {
@@ -285,7 +322,25 @@ private fun HeroModCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
-            .background(category.cardColor)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF282447),
+                        category.cardColor,
+                        Color(0xFF172030)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        LimeVolt.copy(alpha = 0.45f),
+                        Color.White.copy(alpha = 0.08f)
+                    )
+                ),
+                shape = RoundedCornerShape(26.dp)
+            )
             .clickable(onClick = onOpenCategory)
             .testTag("card_${category.name.lowercase()}")
     ) {
@@ -294,23 +349,50 @@ private fun HeroModCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                CategoryLineArtwork(
-                    category = category,
-                    modifier = Modifier.size(72.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CategoryLineArtwork(
+                        category = category,
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
 
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(LimeVolt.copy(alpha = 0.16f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = category.tag,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LimeVolt,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                     Text(
                         text = category.title,
                         style = MaterialTheme.typography.titleLarge,
@@ -318,14 +400,27 @@ private fun HeroModCard(
                     )
                     Text(
                         text = category.description,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                CircularArrowBadge(size = 44.dp)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(LimeVolt),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = OnLimeVolt,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             if (featuredPack != null) {
@@ -333,8 +428,8 @@ private fun HeroModCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .border(1.dp, LimeVolt.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .border(1.dp, LimeVolt.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
                         .clickable { onQuickTapPack(featuredPack) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("featured_allain_pack_chip"),
@@ -356,15 +451,19 @@ private fun HeroModCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Nhấn để mở menu xác nhận tải",
+                            text = if (isFeaturedDownloaded) {
+                                "Đã tải về máy • Nhấn để tải lại hoặc nạp"
+                            } else {
+                                "Allain Vệ Thần Kiếm • Bấm mở menu xác nhận tải"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = LimeVolt
+                            color = if (isFeaturedDownloaded) SuccessMint else LimeVolt
                         )
                     }
                     Icon(
-                        imageVector = Icons.Rounded.Download,
+                        imageVector = if (isFeaturedDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                         contentDescription = "Tải xuống",
-                        tint = LimeVolt,
+                        tint = if (isFeaturedDownloaded) SuccessMint else LimeVolt,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -374,18 +473,27 @@ private fun HeroModCard(
 }
 
 @Composable
-private fun GridModCard(
+private fun ModernBentoCategoryCard(
     category: ModCategoryKey,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
-            .height(198.dp)
+            .height(192.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(category.cardColor)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        category.cardColor,
+                        category.cardColor.copy(alpha = 0.72f),
+                        Color(0xFF14151C)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
-            .padding(16.dp)
+            .padding(14.dp)
             .testTag("card_${category.name.lowercase()}"),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -394,11 +502,31 @@ private fun GridModCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            CategoryLineArtwork(
-                category = category,
-                modifier = Modifier.size(56.dp)
-            )
-            CircularArrowBadge(size = 42.dp)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = category.tag,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextPrimary.copy(alpha = 0.9f)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CategoryLineArtwork(
+                    category = category,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -413,9 +541,27 @@ private fun GridModCard(
                 text = category.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Mở mục",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LimeVolt,
+                    fontWeight = FontWeight.Bold
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = LimeVolt,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -430,6 +576,7 @@ private fun ModCategoryDetailScreen(
     isSignedIn: Boolean,
     onBack: () -> Unit,
     onTapPack: (SkinPackItem) -> Unit,
+    onInjectPack: (SkinPackItem) -> Unit,
     onSaveCustomMod: (title: String, fileName: String, url: String, note: String?) -> Unit,
     onDeleteSavedMod: (String) -> Unit,
     onNavigateToSettings: () -> Unit
@@ -468,7 +615,7 @@ private fun ModCategoryDetailScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 110.dp
+                bottom = 116.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -583,6 +730,7 @@ private fun ModCategoryDetailScreen(
                         downloadState = dlState,
                         isCompleted = isDone,
                         onClick = { onTapPack(pack) },
+                        onInject = { onInjectPack(pack) },
                         onDelete = if (pack.isUserCustom) {
                             { onDeleteSavedMod(pack.id) }
                         } else {
@@ -612,6 +760,7 @@ private fun SkinPackRowCard(
     downloadState: DownloadState,
     isCompleted: Boolean,
     onClick: () -> Unit,
+    onInject: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
     Column(
@@ -703,6 +852,28 @@ private fun SkinPackRowCard(
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
         )
+
+        if (isCompleted) {
+            Button(
+                onClick = onInject,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LimeVolt.copy(alpha = 0.16f),
+                    contentColor = LimeVolt
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Nạp trực tiếp vào Liên Quân", fontWeight = FontWeight.Bold)
+            }
+        }
 
         if (downloadState is DownloadState.Downloading) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

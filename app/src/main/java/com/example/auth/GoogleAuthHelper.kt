@@ -8,6 +8,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -84,12 +86,12 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String) -> Unit = {}
 ) {
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("Thiếu cấu hình Google Sign-In (default_web_client_id).")
+        onAuthError("Thiếu cấu hình Google Sign-In (default_web_client_id). Hãy kiểm tra google-services.json.")
         return
     }
     val activityContext = context as? Activity
@@ -117,7 +119,15 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthCancelled(
+                "Đã hủy hoặc bị chặn bởi Google OAuth (nếu người khác dùng APK chia sẻ bị lỗi này, cần bật Publishing Status = In production trên Google Cloud và thêm SHA-1 chữ ký APK vào Firebase)."
+            )
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credentials found on device: ${e.message}", e)
+            onAuthError("Thiết bị chưa có tài khoản Google khả dụng hoặc chưa bật Google Play Services.")
+        } catch (e: GetCredentialProviderConfigurationException) {
+            Log.e("Auth", "Credential provider missing", e)
+            onAuthError("Máy thiếu nhà cung cấp Credential Manager / Google Play Services.")
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Đăng nhập Google thất bại.")
