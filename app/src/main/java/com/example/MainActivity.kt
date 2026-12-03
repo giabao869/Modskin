@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
 import com.example.data.AdbWifiClient
+import com.example.data.BuiltInModCatalog
 import com.example.data.DownloadCoordinator
 import com.example.data.DownloadState
 import com.example.data.FirestoreSyncRepository
@@ -69,6 +70,7 @@ import com.example.ui.CloudUiState
 import com.example.ui.components.DownloadConfirmBottomSheet
 import com.example.ui.components.FloatingBackgroundDownloadBanner
 import com.example.ui.components.FloatingPillBottomBar
+import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.FixLqScreen
 import com.example.ui.screens.ModSkinScreen
 import com.example.ui.screens.SettingsScreen
@@ -208,6 +210,15 @@ private fun ProModMainScaffold(
     val bridgeActionResult by coreViewModel.bridgeActionResult.collectAsStateWithLifecycle()
     val showModTarSheet by coreViewModel.showModTarSheet.collectAsStateWithLifecycle()
     val localModTarAvailable by coreViewModel.localModTarAvailable.collectAsStateWithLifecycle()
+    val localFix0ZipAvailable by coreViewModel.localFix0ZipAvailable.collectAsStateWithLifecycle()
+    val localResourcesZipAvailable by coreViewModel.localResourcesZipAvailable.collectAsStateWithLifecycle()
+    val installingPackTitle by coreViewModel.installingPackTitle.collectAsStateWithLifecycle()
+    val localAccount by coreViewModel.localAccountSession.collectAsStateWithLifecycle()
+    val authBusy by coreViewModel.authBusy.collectAsStateWithLifecycle()
+    val authError by coreViewModel.authError.collectAsStateWithLifecycle()
+    val aiMessages by coreViewModel.aiMessages.collectAsStateWithLifecycle()
+    val aiBusy by coreViewModel.aiBusy.collectAsStateWithLifecycle()
+    val aiError by coreViewModel.aiError.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -295,15 +306,24 @@ private fun ProModMainScaffold(
                             savedMods = savedMods,
                             downloadStates = downloadStates,
                             downloadedPackIds = localPrefs.downloadedPackIds,
+                            localResourcesZipAvailable = localResourcesZipAvailable,
+                            installingPackTitle = installingPackTitle,
                             isSignedIn = currentUser != null,
+                            isPackDownloadedLocally = coreViewModel::isPackDownloadedLocally,
                             onSelectFilter = coreViewModel::selectFilter,
                             onOpenCategory = coreViewModel::openCategory,
                             onCloseCategory = coreViewModel::closeCategory,
-                            onTapPackForDownload = coreViewModel::requestDownloadConfirmation,
+                            onTapPackForDownload = { pack ->
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.smartTapPack(pack)
+                            },
                             onInjectPack = { pack ->
                                 coreViewModel.injectPackIntoLq(pack)
-                                coreViewModel.closeCategory()
-                                coreViewModel.selectTab(MainTab.FIX_LQ)
+                            },
+                            onCancelDownload = coreViewModel::cancelDownload,
+                            onFixSkinResourcesClicked = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixSkinResourcesClicked()
                             },
                             onSaveCustomMod = { title, category, fileName, url, note ->
                                 cloudViewModel?.saveCustomMod(
@@ -333,10 +353,17 @@ private fun ProModMainScaffold(
                             isProbingAdb = isProbingAdb,
                             browserState = browserState,
                             bridgeBusy = bridgeBusy,
+                            installingPackTitle = installingPackTitle,
                             bridgeActionResult = bridgeActionResult,
                             builtInPacks = coreViewModel.builtInPacks,
                             localModTarAvailable = localModTarAvailable,
                             modTarDownloadState = downloadStates[AppCoreViewModel.MOD_TAR_PACK_ID]
+                                ?: DownloadState.Idle,
+                            localFix0ZipAvailable = localFix0ZipAvailable,
+                            fix0ZipDownloadState = downloadStates[BuiltInModCatalog.fixUpdate0ZipPack.id]
+                                ?: DownloadState.Idle,
+                            localResourcesZipAvailable = localResourcesZipAvailable,
+                            resourcesZipDownloadState = downloadStates[BuiltInModCatalog.fixSkinResourcesPack.id]
                                 ?: DownloadState.Idle,
                             showModTarSheet = showModTarSheet,
                             bridge = coreViewModel.bridge,
@@ -360,6 +387,15 @@ private fun ProModMainScaffold(
                             onDeleteBrowserEntry = coreViewModel::deleteBrowserEntry,
                             onInjectPack = coreViewModel::injectPackIntoLq,
                             onFixAutoProClicked = coreViewModel::onFixAutoProClicked,
+                            onFixUpdate0ZipClicked = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixUpdate0ZipClicked()
+                            },
+                            onFixSkinResourcesClicked = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixSkinResourcesClicked()
+                            },
+                            onCancelPackDownload = coreViewModel::cancelDownload,
                             onOpenModTarSheet = coreViewModel::openModTarSheet,
                             onDismissModTarSheet = coreViewModel::dismissModTarSheet,
                             onModTarDirectResolved = { url, cookie, ua ->
@@ -378,13 +414,51 @@ private fun ProModMainScaffold(
                             onClearResult = coreViewModel::clearBridgeActionResult
                         )
 
+                        MainTab.AI_ASSISTANT -> AiAssistantScreen(
+                            messages = aiMessages,
+                            isBusy = aiBusy,
+                            errorMessage = aiError,
+                            isApiKeyConfigured = coreViewModel.aiClient.isApiKeyConfigured(),
+                            gameStatus = gameStatus,
+                            executionMethod = localPrefs.executionMethod,
+                            localFix0ZipAvailable = localFix0ZipAvailable,
+                            localResourcesZipAvailable = localResourcesZipAvailable,
+                            onAskPrompt = coreViewModel::askAiAssistant,
+                            onRunSystemCheck = coreViewModel::runAiSystemCheck,
+                            onDiagnoseError = coreViewModel::diagnoseLastErrorAi,
+                            onBeginnerGuide = coreViewModel::runBeginnerGuideAi,
+                            onClearChat = coreViewModel::clearAiMessages,
+                            onTriggerFix0Zip = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixUpdate0ZipClicked()
+                            },
+                            onTriggerFixResources = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixSkinResourcesClicked()
+                            },
+                            onOpenFixLqTab = {
+                                coreViewModel.selectTab(MainTab.FIX_LQ)
+                            }
+                        )
+
                         MainTab.UPDATE -> UpdateScreen(
                             downloadStates = downloadStates,
-                            downloadedPackIds = localPrefs.downloadedPackIds
+                            downloadedPackIds = localPrefs.downloadedPackIds,
+                            executionMethod = localPrefs.executionMethod,
+                            localFix0ZipAvailable = localFix0ZipAvailable,
+                            installingPackTitle = installingPackTitle,
+                            onFixUpdateClicked = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixUpdate0ZipClicked()
+                            },
+                            onCancelDownload = coreViewModel::cancelDownload
                         )
 
                         MainTab.SETTINGS -> SettingsScreen(
                             currentUser = currentUser,
+                            localAccount = localAccount,
+                            authBusy = authBusy,
+                            authError = authError,
                             preferences = localPrefs,
                             downloadedPackCount = downloadedCount,
                             gameStatus = gameStatus,
@@ -393,6 +467,10 @@ private fun ProModMainScaffold(
                             adbProbeResult = adbProbeResult,
                             isProbingAdb = isProbingAdb,
                             bridge = coreViewModel.bridge,
+                            onLoginLocal = coreViewModel::loginLocalAccount,
+                            onRegisterLocal = coreViewModel::registerLocalAccount,
+                            onLogoutLocal = coreViewModel::logoutLocalAccount,
+                            onClearAuthError = coreViewModel::clearAuthError,
                             onSelectExecutionMethod = coreViewModel::setExecutionMethod,
                             onConnectShizuku = {
                                 coreViewModel.connectShizukuAndAutoNavigate(switchToFixLqTab = true)
@@ -440,28 +518,37 @@ private fun ProModMainScaffold(
                 FloatingBackgroundDownloadBanner(
                     downloadState = active,
                     onTapBanner = {
-                        if (activePackId == AppCoreViewModel.MOD_TAR_PACK_ID) {
-                            coreViewModel.selectTab(MainTab.FIX_LQ)
-                            coreViewModel.openModTarSheet()
-                        } else {
-                            val foundPack = coreViewModel.builtInPacks.firstOrNull { it.id == activePackId }
-                                ?: savedMods.firstOrNull { it.id == activePackId }?.let { entity ->
-                                    SkinPackItem(
-                                        id = entity.id,
-                                        title = entity.title,
-                                        heroName = entity.note ?: "Tệp mod cá nhân",
-                                        category = ModCategoryKey.fromRaw(entity.category),
-                                        downloadUrl = entity.downloadUrl,
-                                        displayUrl = entity.downloadUrl,
-                                        fileName = entity.fileName,
-                                        versionTag = "Đã đồng bộ",
-                                        description = entity.note ?: "",
-                                        isUserCustom = true,
-                                        downloaded = entity.downloaded
-                                    )
+                        when (activePackId) {
+                            AppCoreViewModel.MOD_TAR_PACK_ID -> {
+                                coreViewModel.selectTab(MainTab.FIX_LQ)
+                                coreViewModel.openModTarSheet()
+                            }
+                            BuiltInModCatalog.fixUpdate0ZipPack.id -> {
+                                coreViewModel.requestDownloadConfirmation(BuiltInModCatalog.fixUpdate0ZipPack)
+                            }
+                            BuiltInModCatalog.fixSkinResourcesPack.id -> {
+                                coreViewModel.requestDownloadConfirmation(BuiltInModCatalog.fixSkinResourcesPack)
+                            }
+                            else -> {
+                                val foundPack = coreViewModel.builtInPacks.firstOrNull { it.id == activePackId }
+                                    ?: savedMods.firstOrNull { it.id == activePackId }?.let { entity ->
+                                        SkinPackItem(
+                                            id = entity.id,
+                                            title = entity.title,
+                                            heroName = entity.note ?: "Tệp mod cá nhân",
+                                            category = ModCategoryKey.fromRaw(entity.category),
+                                            downloadUrl = entity.downloadUrl,
+                                            displayUrl = entity.downloadUrl,
+                                            fileName = entity.fileName,
+                                            versionTag = "Đã đồng bộ",
+                                            description = entity.note ?: "",
+                                            isUserCustom = true,
+                                            downloaded = entity.downloaded
+                                        )
+                                    }
+                                if (foundPack != null) {
+                                    coreViewModel.requestDownloadConfirmation(foundPack)
                                 }
-                            if (foundPack != null) {
-                                coreViewModel.requestDownloadConfirmation(foundPack)
                             }
                         }
                     },
@@ -488,16 +575,26 @@ private fun ProModMainScaffold(
         val packToConfirm = pendingPack
         if (packToConfirm != null) {
             val packState = downloadStates[packToConfirm.id] ?: DownloadState.Idle
+            val isCached = coreViewModel.isPackDownloadedLocally(packToConfirm)
             DownloadConfirmBottomSheet(
                 pack = packToConfirm,
                 downloadState = packState,
+                alreadyDownloadedOnDevice = isCached,
                 onDismiss = coreViewModel::dismissDownloadConfirmation,
                 onConfirmDownload = {
                     ensureNotificationPermissionIfNeeded()
                     coreViewModel.startConfirmedDownload()
                 },
+                onInstallNow = {
+                    coreViewModel.dismissDownloadConfirmation()
+                    coreViewModel.injectPackIntoLq(packToConfirm)
+                },
                 onCancelDownload = {
                     coreViewModel.cancelDownload(packToConfirm.id)
+                },
+                onDirectDownloadResolved = { url, cookie, ua ->
+                    ensureNotificationPermissionIfNeeded()
+                    coreViewModel.startDirectPackDownloadFromWebView(packToConfirm, url, cookie, ua)
                 }
             )
         }

@@ -3,12 +3,18 @@ package com.example.ui.components
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -29,14 +36,17 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +57,8 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -315,6 +328,7 @@ fun ModTarAutoProSheet(
     if (showWebViewResolver) {
         MediaFireWebResolverDialog(
             pageUrl = LqEnvironmentBridge.MOD_TAR_MEDIAFIRE_URL,
+            title = "Tải mod.tar từ MediaFire",
             onDismiss = { showWebViewResolver = false },
             onDownloadUrlCaptured = { directUrl, cookie, userAgent ->
                 showWebViewResolver = false
@@ -326,13 +340,18 @@ fun ModTarAutoProSheet(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MediaFireWebResolverDialog(
+fun MediaFireWebResolverDialog(
     pageUrl: String,
+    title: String = "Tải tệp từ MediaFire",
     onDismiss: () -> Unit,
     onDownloadUrlCaptured: (directUrl: String, cookie: String?, userAgent: String?) -> Unit
 ) {
     val colors = ProModTheme.colors
+    val context = LocalContext.current
     var captured by remember { mutableStateOf(false) }
+    var webViewCrashed by remember { mutableStateOf(false) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    var pageProgress by remember { mutableIntStateOf(0) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -366,7 +385,7 @@ private fun MediaFireWebResolverDialog(
                         )
                         Column {
                             Text(
-                                text = "Tải mod.tar từ MediaFire",
+                                text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary
                             )
@@ -379,7 +398,9 @@ private fun MediaFireWebResolverDialog(
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("webview_close_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -389,48 +410,238 @@ private fun MediaFireWebResolverDialog(
                     }
                 }
 
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.useWideViewPort = true
-                            settings.loadWithOverviewMode = true
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                if (!webViewCrashed && pageProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { pageProgress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = colors.accentFill,
+                        trackColor = colors.surfaceElevated
+                    )
+                }
 
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    val target = request?.url?.toString().orEmpty()
-                                    if (!captured && target.contains("download", ignoreCase = true) &&
-                                        target.contains("mediafire.com", ignoreCase = true)
-                                    ) {
-                                        captured = true
-                                        val cookie = CookieManager.getInstance().getCookie(target)
-                                        onDownloadUrlCaptured(target, cookie, settings.userAgentString)
-                                        return true
+                if (webViewCrashed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(colors.surfaceCard)
+                                .border(1.dp, colors.surfaceBorder, RoundedCornerShape(20.dp))
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.error.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = colors.error,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Text(
+                                text = "Trình duyệt gặp sự cố hiển thị",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Trang MediaFire vừa làm tiến trình WebView bị dừng. Bạn có thể tải lại trang trong app hoặc mở trực tiếp bằng Chrome.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = {
+                                    captured = false
+                                    pageProgress = 0
+                                    webViewCrashed = false
+                                    reloadKey++
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .height(48.dp)
+                                    .testTag("webview_retry_button"),
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accentFill,
+                                    contentColor = colors.onAccent
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Tải lại trong app", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl))
+                                        )
                                     }
-                                    return false
-                                }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .height(48.dp)
+                                    .testTag("webview_open_chrome_button"),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Mở bằng Chrome", color = colors.textPrimary)
                             }
-
-                            setDownloadListener { url, userAgent, _, _, _ ->
-                                if (!captured && url.isNotBlank()) {
-                                    captured = true
-                                    val cookie = CookieManager.getInstance().getCookie(url)
-                                    onDownloadUrlCaptured(url, cookie, userAgent)
-                                }
-                            }
-
-                            loadUrl(pageUrl)
                         }
                     }
-                )
+                } else {
+                    key(reloadKey) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    settings.apply {
+                                        javaScriptEnabled = true
+                                        domStorageEnabled = true
+                                        useWideViewPort = true
+                                        loadWithOverviewMode = true
+                                        setSupportMultipleWindows(false)
+                                        javaScriptCanOpenWindowsAutomatically = false
+                                        mediaPlaybackRequiresUserGesture = true
+                                        allowFileAccess = false
+                                        allowContentAccess = false
+                                        databaseEnabled = false
+                                        cacheMode = WebSettings.LOAD_DEFAULT
+                                    }
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        setRendererPriorityPolicy(
+                                            WebView.RENDERER_PRIORITY_IMPORTANT,
+                                            false
+                                        )
+                                    }
+                                    CookieManager.getInstance().setAcceptCookie(true)
+                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                                    webChromeClient = object : WebChromeClient() {
+                                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                            pageProgress = newProgress
+                                        }
+                                    }
+
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView?,
+                                            request: WebResourceRequest?
+                                        ): Boolean {
+                                            val target = request?.url?.toString().orEmpty()
+                                            if (target.isBlank()) return false
+                                            val scheme = request?.url?.scheme?.lowercase().orEmpty()
+                                            if (scheme != "http" && scheme != "https") {
+                                                return true
+                                            }
+                                            if (!captured && target.contains("download", ignoreCase = true) &&
+                                                target.contains("mediafire.com", ignoreCase = true)
+                                            ) {
+                                                captured = true
+                                                val cookie = CookieManager.getInstance().getCookie(target)
+                                                val ua = view?.settings?.userAgentString
+                                                (view ?: this@apply).post {
+                                                    onDownloadUrlCaptured(target, cookie, ua)
+                                                }
+                                                return true
+                                            }
+                                            if (request?.isForMainFrame == true && !isAllowedMediaFireHost(request.url?.host)) {
+                                                return true
+                                            }
+                                            return false
+                                        }
+
+                                        @RequiresApi(Build.VERSION_CODES.O)
+                                        override fun onRenderProcessGone(
+                                            view: WebView?,
+                                            detail: RenderProcessGoneDetail?
+                                        ): Boolean {
+                                            if (view != null) {
+                                                view.tag = WEBVIEW_DESTROYED_TAG
+                                                runCatching { view.stopLoading() }
+                                                runCatching { (view.parent as? ViewGroup)?.removeView(view) }
+                                                runCatching { view.destroy() }
+                                            }
+                                            webViewCrashed = true
+                                            return true
+                                        }
+                                    }
+
+                                    setDownloadListener { url, userAgent, _, _, _ ->
+                                        if (!captured && url.isNotBlank()) {
+                                            captured = true
+                                            val cookie = CookieManager.getInstance().getCookie(url)
+                                            post {
+                                                onDownloadUrlCaptured(url, cookie, userAgent)
+                                            }
+                                        }
+                                    }
+
+                                    loadUrl(pageUrl)
+                                }
+                            },
+                            onRelease = { webView ->
+                                if (webView.tag != WEBVIEW_DESTROYED_TAG) {
+                                    webView.tag = WEBVIEW_DESTROYED_TAG
+                                    runCatching { webView.stopLoading() }
+                                    runCatching { webView.setDownloadListener(null) }
+                                    runCatching { webView.webViewClient = WebViewClient() }
+                                    runCatching { webView.webChromeClient = null }
+                                    runCatching { webView.loadUrl("about:blank") }
+                                    runCatching { webView.clearHistory() }
+                                    runCatching { webView.removeAllViews() }
+                                    runCatching { (webView.parent as? ViewGroup)?.removeView(webView) }
+                                    runCatching { webView.destroy() }
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+private const val WEBVIEW_DESTROYED_TAG = "webview_destroyed"
+
+private fun isAllowedMediaFireHost(host: String?): Boolean {
+    val normalized = host?.lowercase().orEmpty()
+    if (normalized.isEmpty()) return false
+    return normalized == "mediafire.com" ||
+        normalized.endsWith(".mediafire.com") ||
+        normalized.endsWith(".cloudflare.com") ||
+        normalized == "cloudflare.com" ||
+        normalized.endsWith(".hcaptcha.com") ||
+        normalized == "hcaptcha.com" ||
+        normalized.endsWith(".recaptcha.net") ||
+        normalized.endsWith(".gstatic.com") ||
+        normalized.endsWith(".googleapis.com")
 }

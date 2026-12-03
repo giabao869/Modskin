@@ -18,6 +18,7 @@ import com.google.firebase.firestore.ServerTimestamp
 enum class MainTab {
     MOD_SKIN,
     FIX_LQ,
+    AI_ASSISTANT,
     UPDATE,
     SETTINGS
 }
@@ -51,8 +52,9 @@ enum class ExecutionMethod(
 
 enum class ModCategoryFilter(val label: String) {
     ALL("Tất cả"),
-    SKIN_LQ("Skin LQ"),
-    COMMUNITY("Cộng đồng")
+    HERO_SKINS("Skin Tướng"),
+    PACKS_AND_MIX("Gói & Mix"),
+    COMMUNITY_AND_MAP("Cộng đồng & Map")
 }
 
 enum class ModCategoryKey(
@@ -67,7 +69,7 @@ enum class ModCategoryKey(
         title = "Skin cơ bản",
         tag = "Phổ biến",
         description = "Áp dụng được nhiều skin, tỉ lệ lỗi mạng khoảng 20%.",
-        filter = ModCategoryFilter.SKIN_LQ,
+        filter = ModCategoryFilter.HERO_SKINS,
         cardColor = CardHeroIndigo,
         isHero = true
     ),
@@ -75,43 +77,43 @@ enum class ModCategoryKey(
         title = "Skin an toàn",
         tag = "Ổn định",
         description = "Không lỗi mạng, đổi lại là thiếu hiệu ứng.",
-        filter = ModCategoryFilter.SKIN_LQ,
+        filter = ModCategoryFilter.HERO_SKINS,
         cardColor = CardSafeGreen
+    ),
+    SKIN_NANG_CAO(
+        title = "Skin nâng cao",
+        tag = "Hiệu ứng HD",
+        description = "Mở hiệu ứng ở mức HD cho toàn bộ cài đặt.",
+        filter = ModCategoryFilter.HERO_SKINS,
+        cardColor = CardHdOlive
     ),
     GOI_SKIN(
         title = "Gói skin",
         tag = "Trọn bộ",
         description = "Bản tùy biến đóng sẵn thành một gói, không chỉnh sửa được.",
-        filter = ModCategoryFilter.SKIN_LQ,
+        filter = ModCategoryFilter.PACKS_AND_MIX,
         cardColor = CardPackBrown
+    ),
+    SKIN_THAP_CAM(
+        title = "Skin thập cẩm",
+        tag = "Mix Skill",
+        description = "Trộn ngoại hình và hiệu ứng của mọi skin, tỉ lệ lỗi mạng cao.",
+        filter = ModCategoryFilter.PACKS_AND_MIX,
+        cardColor = CardMixBronze
     ),
     SKIN_SANG_TAO(
         title = "Skin sáng tạo",
         tag = "Cộng đồng",
         description = "Các bản chế model và hiệu ứng do cộng đồng làm.",
-        filter = ModCategoryFilter.COMMUNITY,
+        filter = ModCategoryFilter.COMMUNITY_AND_MAP,
         cardColor = CardCreativePlum
     ),
     TUY_BIEN_BAN_DO(
         title = "Tùy biến bản đồ",
         tag = "Map Mod",
         description = "Thay bản đồ trong trò chơi thành một bản đồ hoàn toàn mới.",
-        filter = ModCategoryFilter.COMMUNITY,
+        filter = ModCategoryFilter.COMMUNITY_AND_MAP,
         cardColor = CardMapCobalt
-    ),
-    SKIN_NANG_CAO(
-        title = "Skin nâng cao",
-        tag = "Hiệu ứng HD",
-        description = "Mở hiệu ứng ở mức HD cho toàn bộ cài đặt.",
-        filter = ModCategoryFilter.SKIN_LQ,
-        cardColor = CardHdOlive
-    ),
-    SKIN_THAP_CAM(
-        title = "Skin thập cẩm",
-        tag = "Mix Skill",
-        description = "Trộn ngoại hình và hiệu ứng của mọi skin, tỉ lệ lỗi mạng cao.",
-        filter = ModCategoryFilter.COMMUNITY,
-        cardColor = CardMixBronze
     );
 
     companion object {
@@ -198,6 +200,36 @@ object BuiltInModCatalog {
     const val ALLAIN_VTK_DISPLAY_URL =
         "https://www.mediafire.com/file/bpa9w3oai26gseo/[adr]+30-11+Allain+Vtk+dạng+thần.zip/file"
 
+    const val FIX_UPDATE_0_ZIP_URL =
+        "https://www.mediafire.com/file/epzq38iwdn9qez5/0.zip/file"
+
+    const val FIX_SKIN_RESOURCES_URL =
+        "https://www.mediafire.com/file/xdkcejso5mmtzq0/Resources.zip/file"
+
+    val fixUpdate0ZipPack = SkinPackItem(
+        id = "fix_update_0_zip",
+        title = "0.zip • Fix Lỗi Update",
+        heroName = "Khôi phục gói cập nhật Liên Quân",
+        category = ModCategoryKey.GOI_SKIN,
+        downloadUrl = FIX_UPDATE_0_ZIP_URL,
+        displayUrl = FIX_UPDATE_0_ZIP_URL,
+        fileName = "0.zip",
+        versionTag = "Fix Update • MediaFire",
+        description = "Dùng khi muốn sửa lỗi mục Update hoặc cập nhật tài nguyên. Đã tải là tự nạp thẳng, chưa tải sẽ chạy ngầm kèm Bloom 0–100%."
+    )
+
+    val fixSkinResourcesPack = SkinPackItem(
+        id = "fix_skin_resources_zip",
+        title = "Resources.zip • Fix Lỗi Mod Skin",
+        heroName = "Khôi phục thư mục Resources chuẩn LQ",
+        category = ModCategoryKey.SKIN_AN_TOAN,
+        downloadUrl = FIX_SKIN_RESOURCES_URL,
+        displayUrl = FIX_SKIN_RESOURCES_URL,
+        fileName = "Resources.zip",
+        versionTag = "Fix Mod Skin • MediaFire",
+        description = "Dùng khi Mod Skin bị lỗi hiển thị, thiếu hiệu ứng hoặc lỗi mạng. Tải chạy ngầm và tự động nạp vào com.garena.game.kgvn."
+    )
+
     val defaultPacks: List<SkinPackItem> = listOf(
         SkinPackItem(
             id = "allain_vtk_30_11",
@@ -208,21 +240,32 @@ object BuiltInModCatalog {
             displayUrl = ALLAIN_VTK_DISPLAY_URL,
             fileName = "[adr] 30-11 Allain Vtk dạng thần.zip",
             versionTag = "30-11 • ADR • MediaFire",
-            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng thần cho Android. Hỗ trợ tải về máy và giải nén nạp qua phương thức đã chọn."
+            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng thần cho Android. Tải rồi sẽ tự cài ngay vào game, chưa tải sẽ chạy ngầm với Bloom 0–100%."
         )
     )
 
     val changelogEntries: List<UpdateChangelogEntry> = listOf(
         UpdateChangelogEntry(
-            version = "v1.3.0",
+            version = "v1.4.0",
             date = "03/12/2026",
             badge = "Mới nhất",
+            title = "Trợ lý AI Groq 120B, Đăng ký/Đăng nhập & Auto-cài thông minh",
+            highlights = listOf(
+                "Tích hợp Trợ lý AI Groq 120B (openai/gpt-oss-120b) hỗ trợ Kiểm tra máy, Sửa lỗi chi tiết và Hướng dẫn người mới từng bước.",
+                "Tải skin thông minh: tệp nào đã tải về máy sẽ bỏ qua bước tải lại và tự động giải nén cài thẳng vào game; chưa tải sẽ chạy ngầm kèm Bloom 0–100% rồi tự cài.",
+                "Bổ sung nút Fix Update (0.zip) ngay trong tab Update và nút Fix lỗi Mod Skin (Resources.zip) ngay trong tab Mod Skin.",
+                "Chia lại các tab Mod Skin gọn hợp lý (Tất cả, Skin Tướng, Gói & Mix, Cộng đồng & Map) và thay đăng nhập Google/Facebook thành Đăng ký / Đăng nhập tài khoản riêng."
+            )
+        ),
+        UpdateChangelogEntry(
+            version = "v1.3.0",
+            date = "03/12/2026",
+            badge = "Trước đó",
             title = "Tải chạy ngầm, Bloom 0–100%, Giao diện Đen/Sáng & Hồ sơ",
             highlights = listOf(
-                "Hỗ trợ tải chạy ngầm bằng dịch vụ nền (Foreground Service): theo dõi tiến độ trên thanh thông báo và thẻ thu gọn nổi ngay cả khi chuyển tab hoặc thu nhỏ ứng dụng.",
-                "Nâng cấp hiệu ứng tải 0–100% dạng vòng & thanh tiến trình phát sáng Bloom kèm tốc độ tải trực tiếp (MB/s).",
-                "Thêm nút chuyển nhanh Giao diện Tối (Đen) / Sáng trong mục Cài đặt với bộ màu đồng bộ toàn ứng dụng.",
-                "Bổ sung thẻ thương hiệu chấm lưới, chỉnh sửa hồ sơ (Tên hiển thị & Tiểu sử), và các phím tắt thư mục nhanh trong tab Fix LQ."
+                "Hỗ trợ tải chạy ngầm bằng dịch vụ nền (Foreground Service) và thẻ thu gọn nổi.",
+                "Nâng cấp hiệu ứng tải 0–100% phát sáng Bloom kèm tốc độ tải trực tiếp (MB/s).",
+                "Thêm công tắc Giao diện Tối (Đen) / Sáng và chỉnh sửa hồ sơ trong Cài đặt."
             )
         ),
         UpdateChangelogEntry(
@@ -231,31 +274,8 @@ object BuiltInModCatalog {
             badge = "Trước đó",
             title = "Hoàn thiện Shizuku UserService, ADB WiFi & Tự mở thư mục LQ",
             highlights = listOf(
-                "Tích hợp Shizuku SDK thật với AIDL UserService: tự động chuyển thẳng tới /storage/emulated/0/Android/data/com.garena.game.kgvn ngay khi kết nối.",
-                "Bổ sung trình duyệt thư mục LQ trực tiếp (mở thư mục con, quay lại, xóa tệp/thư mục mod, giải nén ZIP vào đúng thư mục đang mở).",
-                "Hoàn thiện giao thức ADB WiFi TCP với khóa RSA để liệt kê, giải nén ZIP và dọn tệp game không dây.",
-                "Nâng cấp trình nạp SAF cho phép duyệt sâu vào từng thư mục con trong Android/data."
-            )
-        ),
-        UpdateChangelogEntry(
-            version = "v1.1.0",
-            date = "03/12/2026",
-            badge = "Trước đó",
-            title = "Thêm Fix LQ, Phương thức chạy & Giao diện mới",
-            highlights = listOf(
-                "Thêm tab mới Fix LQ: kiểm tra gói game Liên Quân, giải nén & nạp gói mod đã tải, dọn tệp mod lỗi mạng qua SAF / Shizuku / ADB WiFi.",
-                "Thêm mục Cài đặt phương thức chạy: chọn giữa Tiêu chuẩn (SAF), Shizuku hoặc ADB WiFi.",
-                "Làm mới thiết kế menu Kho Mod Skin LQ theo phong cách thẻ bento hiện đại."
-            )
-        ),
-        UpdateChangelogEntry(
-            version = "v1.0.0",
-            date = "03/12/2026",
-            badge = "Ra mắt",
-            title = "Khởi tạo Pro Mod Skin",
-            highlights = listOf(
-                "Thêm tệp mod [adr] 30-11 Allain Vtk dạng thần.zip vào mục Skin cơ bản kèm menu xác nhận tải về máy.",
-                "Tích hợp Đăng nhập Google bằng Credential Manager và đồng bộ Firestore trong mục Cài đặt."
+                "Tích hợp Shizuku SDK với AIDL UserService tự mở /storage/emulated/0/Android/data/com.garena.game.kgvn.",
+                "Hoàn thiện giao thức ADB WiFi TCP khóa RSA và trình duyệt SAF Android/data."
             )
         )
     )

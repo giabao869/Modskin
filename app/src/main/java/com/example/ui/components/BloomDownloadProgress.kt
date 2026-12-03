@@ -533,3 +533,119 @@ fun formatTransferBytes(bytes: Long): String {
     if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
     return String.format(Locale.US, "%.2f GB", mb / 1024.0)
 }
+
+@Composable
+fun BloomInstallingCard(
+    targetTitle: String,
+    executionBadge: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = ProModTheme.colors
+    val infinite = rememberInfiniteTransition(label = "bloom_install_inf")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bloom_install_pulse"
+    )
+    val sweep by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bloom_install_sweep"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(colors.surfaceCard)
+            .border(1.5.dp, colors.bloomCore.copy(alpha = 0.55f * pulse), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val radius = (size.minDimension / 2f) - 5.dp.toPx()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(colors.bloomGlow.copy(alpha = 0.3f * pulse), Color.Transparent),
+                            center = center,
+                            radius = size.minDimension * 0.65f
+                        )
+                    )
+                    drawCircle(
+                        color = colors.surfaceBorder,
+                        radius = radius,
+                        style = Stroke(width = 4.dp.toPx())
+                    )
+                    drawArc(
+                        color = colors.bloomCore,
+                        startAngle = -90f + sweep * 360f,
+                        sweepAngle = 125f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Đang tự động cài vào Liên Quân ($executionBadge)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accentText,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = targetTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+        ) {
+            val barH = 6.dp.toPx()
+            val yTop = (size.height - barH) / 2f
+            drawRoundRect(
+                color = colors.surfaceBorder,
+                topLeft = Offset(0f, yTop),
+                size = Size(size.width, barH),
+                cornerRadius = CornerRadius(barH / 2f, barH / 2f)
+            )
+            val segW = size.width * 0.4f
+            val startX = (sweep * (size.width - segW)).coerceAtLeast(0f)
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(colors.bloomCore, colors.bloomGlow),
+                    startX = startX,
+                    endX = startX + segW
+                ),
+                topLeft = Offset(startX, yTop),
+                size = Size(segW, barH),
+                cornerRadius = CornerRadius(barH / 2f, barH / 2f)
+            )
+        }
+    }
+}

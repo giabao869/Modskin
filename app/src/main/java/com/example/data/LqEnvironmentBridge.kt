@@ -131,11 +131,25 @@ class LqEnvironmentBridge(private val appContext: Context) {
         }
     }
 
-    fun findDownloadedZipForPack(pack: SkinPackItem): Uri? {
+    fun findDownloadedZipForPack(pack: SkinPackItem): Uri? =
+        findDownloadedZipForFileName(pack.fileName)
+
+    fun findDownloadedZipForFileName(fileName: String): Uri? {
+        val candidates = listOf(
+            File("/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/ProModSkin/$fileName"),
+            File("/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/$fileName"),
+            File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "ProModSkin/$fileName")
+        )
+        for (file in candidates) {
+            if (file.exists() && file.length() > 0L) {
+                return Uri.fromFile(file)
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME)
             val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
-            val args = arrayOf(pack.fileName)
+            val args = arrayOf(fileName)
             appContext.contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 projection,
@@ -148,16 +162,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
                     return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
                 }
             }
-        } else {
-            val baseDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: appContext.filesDir
-            val file = File(File(baseDir, "ProModSkin"), pack.fileName)
-            if (file.exists()) return Uri.fromFile(file)
         }
-        val directPublicFile = File(
-            "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/ProModSkin/${pack.fileName}"
-        )
-        if (directPublicFile.exists()) return Uri.fromFile(directPublicFile)
         return null
     }
 

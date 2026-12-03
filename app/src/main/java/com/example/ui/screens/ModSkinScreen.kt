@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -38,7 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.BuiltInModCatalog
 import com.example.data.DownloadState
 import com.example.data.ExecutionMethod
 import com.example.data.ModCategoryFilter
@@ -65,6 +68,8 @@ import com.example.data.ModCategoryKey
 import com.example.data.SavedModEntity
 import com.example.data.SkinPackItem
 import com.example.ui.components.AddCustomModDialog
+import com.example.ui.components.BloomDownloadProgressCard
+import com.example.ui.components.BloomInstallingCard
 import com.example.ui.components.CategoryLineArtwork
 import com.example.ui.components.HeroMosaicBackground
 import com.example.ui.theme.ProModTheme
@@ -78,12 +83,17 @@ fun ModSkinScreen(
     savedMods: List<SavedModEntity>,
     downloadStates: Map<String, DownloadState>,
     downloadedPackIds: Set<String>,
+    localResourcesZipAvailable: Boolean,
+    installingPackTitle: String?,
     isSignedIn: Boolean,
+    isPackDownloadedLocally: (SkinPackItem) -> Boolean,
     onSelectFilter: (ModCategoryFilter) -> Unit,
     onOpenCategory: (ModCategoryKey) -> Unit,
     onCloseCategory: () -> Unit,
     onTapPackForDownload: (SkinPackItem) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
+    onCancelDownload: (String) -> Unit,
+    onFixSkinResourcesClicked: () -> Unit,
     onSaveCustomMod: (title: String, category: ModCategoryKey, fileName: String, url: String, note: String?) -> Unit,
     onDeleteSavedMod: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -101,23 +111,32 @@ fun ModSkinScreen(
                 builtInPacks = builtInPacks,
                 downloadedPackIds = downloadedPackIds,
                 downloadStates = downloadStates,
+                localResourcesZipAvailable = localResourcesZipAvailable,
+                installingPackTitle = installingPackTitle,
+                isPackDownloadedLocally = isPackDownloadedLocally,
                 onSelectFilter = onSelectFilter,
                 onOpenCategory = onOpenCategory,
                 onQuickOpenFeaturedPack = onTapPackForDownload,
+                onFixSkinResourcesClicked = onFixSkinResourcesClicked,
+                onCancelDownload = onCancelDownload,
                 onOpenExecutionSettings = onNavigateToSettings
             )
         } else {
             BackHandler { onCloseCategory() }
             ModCategoryDetailScreen(
                 category = activeCategory,
+                executionMethod = executionMethod,
                 builtInPacks = builtInPacks.filter { it.category == activeCategory },
                 savedMods = savedMods.filter { ModCategoryKey.fromRaw(it.category) == activeCategory },
                 downloadStates = downloadStates,
                 downloadedPackIds = downloadedPackIds,
+                installingPackTitle = installingPackTitle,
                 isSignedIn = isSignedIn,
+                isPackDownloadedLocally = isPackDownloadedLocally,
                 onBack = onCloseCategory,
                 onTapPack = onTapPackForDownload,
                 onInjectPack = onInjectPack,
+                onCancelDownload = onCancelDownload,
                 onSaveCustomMod = { title, fileName, url, note ->
                     onSaveCustomMod(title, activeCategory, fileName, url, note)
                 },
@@ -135,17 +154,21 @@ private fun ModSkinOverviewGrid(
     builtInPacks: List<SkinPackItem>,
     downloadedPackIds: Set<String>,
     downloadStates: Map<String, DownloadState>,
+    localResourcesZipAvailable: Boolean,
+    installingPackTitle: String?,
+    isPackDownloadedLocally: (SkinPackItem) -> Boolean,
     onSelectFilter: (ModCategoryFilter) -> Unit,
     onOpenCategory: (ModCategoryKey) -> Unit,
     onQuickOpenFeaturedPack: (SkinPackItem) -> Unit,
+    onFixSkinResourcesClicked: () -> Unit,
+    onCancelDownload: (String) -> Unit,
     onOpenExecutionSettings: () -> Unit
 ) {
     val colors = ProModTheme.colors
     val visibleCategories = remember(selectedFilter) {
         when (selectedFilter) {
             ModCategoryFilter.ALL -> ModCategoryKey.entries
-            ModCategoryFilter.SKIN_LQ -> ModCategoryKey.entries.filter { it.filter == ModCategoryFilter.SKIN_LQ }
-            ModCategoryFilter.COMMUNITY -> ModCategoryKey.entries.filter { it.filter == ModCategoryFilter.COMMUNITY }
+            else -> ModCategoryKey.entries.filter { it.filter == selectedFilter }
         }
     }
     val heroCategory = visibleCategories.firstOrNull { it.isHero }
@@ -154,6 +177,10 @@ private fun ModSkinOverviewGrid(
     }
     val gridPairs = remember(gridCategories) { gridCategories.chunked(2) }
     val featuredPack = builtInPacks.firstOrNull { it.category == ModCategoryKey.SKIN_CO_BAN }
+    val resourcesState = downloadStates[BuiltInModCatalog.fixSkinResourcesPack.id] ?: DownloadState.Idle
+    val isResourcesCached = localResourcesZipAvailable ||
+        downloadedPackIds.contains(BuiltInModCatalog.fixSkinResourcesPack.id) ||
+        resourcesState is DownloadState.Completed
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -219,6 +246,15 @@ private fun ModSkinOverviewGrid(
                 }
             }
 
+            if (!installingPackTitle.isNullOrBlank()) {
+                item {
+                    BloomInstallingCard(
+                        targetTitle = installingPackTitle,
+                        executionBadge = executionMethod.shortBadge
+                    )
+                }
+            }
+
             item {
                 Row(
                     modifier = Modifier
@@ -226,6 +262,7 @@ private fun ModSkinOverviewGrid(
                         .clip(RoundedCornerShape(50))
                         .background(colors.surfaceCard)
                         .border(1.dp, colors.surfaceBorder, RoundedCornerShape(50))
+                        .horizontalScroll(rememberScrollState())
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -243,12 +280,12 @@ private fun ModSkinOverviewGrid(
                         )
                         Box(
                             modifier = Modifier
-                                .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(pillBg)
                                 .clickable { onSelectFilter(filter) }
+                                .padding(horizontal = 16.dp)
                                 .testTag("subtab_${filter.name.lowercase()}"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -265,16 +302,95 @@ private fun ModSkinOverviewGrid(
                 }
             }
 
+            // Resources.zip Fix Card for Mod Skin errors
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(colors.surfaceCard)
+                        .border(1.dp, colors.accentFill.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accentFill.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoFixHigh,
+                                contentDescription = null,
+                                tint = colors.accentText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Gặp lỗi Mod Skin? Fix Resources.zip",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isResourcesCached) {
+                                    "Đã tải sẵn Resources.zip • Bấm để tự cài ngay"
+                                } else {
+                                    "Tải chạy ngầm & tự động cài gói Resources.zip chuẩn LQ"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isResourcesCached) colors.success else colors.textSecondary
+                            )
+                        }
+                        Button(
+                            onClick = onFixSkinResourcesClicked,
+                            enabled = resourcesState !is DownloadState.Downloading && resourcesState !is DownloadState.Resolving,
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
+                            ),
+                            modifier = Modifier.testTag("mod_skin_fix_resources_button")
+                        ) {
+                            Text(
+                                text = if (isResourcesCached) "Tự cài" else "Fix ngay",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (resourcesState is DownloadState.Downloading || resourcesState is DownloadState.Resolving) {
+                        BloomDownloadProgressCard(
+                            downloadState = resourcesState,
+                            onCancel = { onCancelDownload(BuiltInModCatalog.fixSkinResourcesPack.id) }
+                        )
+                    }
+                }
+            }
+
             if (heroCategory != null) {
                 item {
+                    val featuredCached = featuredPack != null &&
+                        (isPackDownloadedLocally(featuredPack) ||
+                            downloadedPackIds.contains(featuredPack.id) ||
+                            downloadStates[featuredPack.id] is DownloadState.Completed)
                     ModernHeroSpotlightCard(
                         category = heroCategory,
                         featuredPack = featuredPack,
-                        isFeaturedDownloaded = featuredPack != null &&
-                            (downloadedPackIds.contains(featuredPack.id) ||
-                                downloadStates[featuredPack.id] is DownloadState.Completed),
+                        isFeaturedDownloaded = featuredCached,
+                        featuredDownloadState = featuredPack?.let { downloadStates[it.id] } ?: DownloadState.Idle,
                         onOpenCategory = { onOpenCategory(heroCategory) },
-                        onQuickTapPack = { pack -> onQuickOpenFeaturedPack(pack) }
+                        onQuickTapPack = { pack -> onQuickOpenFeaturedPack(pack) },
+                        onCancelFeatured = {
+                            if (featuredPack != null) onCancelDownload(featuredPack.id)
+                        }
                     )
                 }
             }
@@ -305,8 +421,10 @@ private fun ModernHeroSpotlightCard(
     category: ModCategoryKey,
     featuredPack: SkinPackItem?,
     isFeaturedDownloaded: Boolean,
+    featuredDownloadState: DownloadState,
     onOpenCategory: () -> Unit,
-    onQuickTapPack: (SkinPackItem) -> Unit
+    onQuickTapPack: (SkinPackItem) -> Unit,
+    onCancelFeatured: () -> Unit
 ) {
     val colors = ProModTheme.colors
     val cardGradient = if (colors.isDark) {
@@ -460,19 +578,28 @@ private fun ModernHeroSpotlightCard(
                         )
                         Text(
                             text = if (isFeaturedDownloaded) {
-                                "Đã tải về máy • Nhấn để tải lại hoặc nạp"
+                                "Đã tải về máy • Bấm tự cài thẳng vào Liên Quân"
                             } else {
-                                "Allain Vệ Thần Kiếm • Bấm mở menu xác nhận tải"
+                                "Allain Vệ Thần Kiếm • Bấm tải chạy ngầm + tự cài"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isFeaturedDownloaded) colors.success else colors.accentText
                         )
                     }
                     Icon(
-                        imageVector = if (isFeaturedDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
-                        contentDescription = "Tải xuống",
+                        imageVector = if (isFeaturedDownloaded) Icons.Rounded.Bolt else Icons.Rounded.Download,
+                        contentDescription = if (isFeaturedDownloaded) "Cài ngay" else "Tải xuống",
                         tint = if (isFeaturedDownloaded) colors.success else colors.accentText,
                         modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                if (featuredDownloadState is DownloadState.Downloading ||
+                    featuredDownloadState is DownloadState.Resolving
+                ) {
+                    BloomDownloadProgressCard(
+                        downloadState = featuredDownloadState,
+                        onCancel = onCancelFeatured
                     )
                 }
             }
@@ -598,14 +725,18 @@ private fun ModernBentoCategoryCard(
 @Composable
 private fun ModCategoryDetailScreen(
     category: ModCategoryKey,
+    executionMethod: ExecutionMethod,
     builtInPacks: List<SkinPackItem>,
     savedMods: List<SavedModEntity>,
     downloadStates: Map<String, DownloadState>,
     downloadedPackIds: Set<String>,
+    installingPackTitle: String?,
     isSignedIn: Boolean,
+    isPackDownloadedLocally: (SkinPackItem) -> Boolean,
     onBack: () -> Unit,
     onTapPack: (SkinPackItem) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
+    onCancelDownload: (String) -> Unit,
     onSaveCustomMod: (title: String, fileName: String, url: String, note: String?) -> Unit,
     onDeleteSavedMod: (String) -> Unit,
     onNavigateToSettings: () -> Unit
@@ -705,6 +836,15 @@ private fun ModCategoryDetailScreen(
                 }
             }
 
+            if (!installingPackTitle.isNullOrBlank()) {
+                item {
+                    BloomInstallingCard(
+                        targetTitle = installingPackTitle,
+                        executionBadge = executionMethod.shortBadge
+                    )
+                }
+            }
+
             if (allItems.isEmpty()) {
                 item {
                     Column(
@@ -731,7 +871,7 @@ private fun ModCategoryDetailScreen(
                             text = if (isSignedIn) {
                                 "Bạn có thể nhấn nút + ở góc trên để thêm liên kết tệp mod của riêng mình."
                             } else {
-                                "Đăng nhập Google trong mục Cài đặt nếu bạn muốn tự lưu thêm liên kết mod vào mục này."
+                                "Mở tab Cài đặt để đăng nhập hoặc bật đồng bộ Cloud nếu muốn tự lưu thêm liên kết mod."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
@@ -745,7 +885,7 @@ private fun ModCategoryDetailScreen(
                                 ),
                                 shape = RoundedCornerShape(50)
                             ) {
-                                Text("Mở Cài đặt đăng nhập", fontWeight = FontWeight.Bold)
+                                Text("Mở Cài đặt tài khoản", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -755,7 +895,8 @@ private fun ModCategoryDetailScreen(
                     val dlState = downloadStates[pack.id] ?: DownloadState.Idle
                     val isDone = pack.downloaded ||
                         downloadedPackIds.contains(pack.id) ||
-                        dlState is DownloadState.Completed
+                        dlState is DownloadState.Completed ||
+                        isPackDownloadedLocally(pack)
 
                     SkinPackRowCard(
                         pack = pack,
@@ -763,6 +904,7 @@ private fun ModCategoryDetailScreen(
                         isCompleted = isDone,
                         onClick = { onTapPack(pack) },
                         onInject = { onInjectPack(pack) },
+                        onCancelDownload = { onCancelDownload(pack.id) },
                         onDelete = if (pack.isUserCustom) {
                             { onDeleteSavedMod(pack.id) }
                         } else {
@@ -793,6 +935,7 @@ private fun SkinPackRowCard(
     isCompleted: Boolean,
     onClick: () -> Unit,
     onInject: () -> Unit,
+    onCancelDownload: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
     val colors = ProModTheme.colors
@@ -845,9 +988,9 @@ private fun SkinPackRowCard(
                     color = colors.accentText
                 )
                 Text(
-                    text = pack.versionTag,
+                    text = if (isCompleted) "${pack.versionTag} • Đã có trên máy" else pack.versionTag,
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted
+                    color = if (isCompleted) colors.success else colors.textMuted
                 )
             }
 
@@ -886,7 +1029,12 @@ private fun SkinPackRowCard(
             color = colors.textSecondary
         )
 
-        if (isCompleted) {
+        if (downloadState is DownloadState.Downloading || downloadState is DownloadState.Resolving) {
+            BloomDownloadProgressCard(
+                downloadState = downloadState,
+                onCancel = onCancelDownload
+            )
+        } else if (isCompleted) {
             Button(
                 onClick = onInject,
                 modifier = Modifier
@@ -904,42 +1052,7 @@ private fun SkinPackRowCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Nạp trực tiếp vào Liên Quân", fontWeight = FontWeight.Bold)
-            }
-        }
-
-        if (downloadState is DownloadState.Downloading) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val pct = if (downloadState.progressPercent >= 0) {
-                    "${downloadState.progressPercent}%"
-                } else {
-                    "Đang tải..."
-                }
-                Text(
-                    text = "Đang tải chạy ngầm ($pct)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accentText
-                )
-                if (downloadState.progressPercent >= 0) {
-                    LinearProgressIndicator(
-                        progress = { downloadState.progressPercent / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = colors.bloomCore,
-                        trackColor = colors.surfaceElevated
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = colors.bloomCore,
-                        trackColor = colors.surfaceElevated
-                    )
-                }
+                Text("Đã tải • Tự cài ngay vào Liên Quân", fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -5,8 +5,12 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.auth.LocalAccountRepository
+import com.example.auth.LocalAccountSession
 import com.example.data.AdbProbeResult
 import com.example.data.AdbWifiClient
+import com.example.data.AiChatMessage
+import com.example.data.AppDiagnosticSnapshot
 import com.example.data.BackgroundDownloadService
 import com.example.data.BridgeActionResult
 import com.example.data.BuiltInModCatalog
@@ -14,6 +18,7 @@ import com.example.data.DownloadState
 import com.example.data.ExecutionMethod
 import com.example.data.FirestoreSyncRepository
 import com.example.data.GamePackageStatus
+import com.example.data.GroqAiAssistantClient
 import com.example.data.LocalAppPreferences
 import com.example.data.LqEnvironmentBridge
 import com.example.data.MainTab
@@ -29,6 +34,10 @@ import com.example.data.UserSettingsEntity
 import com.example.shizuku.ShizukuBridgeManager
 import com.example.shizuku.ShizukuConnectionState
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +46,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -109,6 +118,40 @@ class AppCoreViewModel(
     private val _showModTarSheet = MutableStateFlow(false)
     val showModTarSheet: StateFlow<Boolean> = _showModTarSheet.asStateFlow()
 
+    private val localAccountRepo = LocalAccountRepository(appContext)
+    val aiClient = GroqAiAssistantClient()
+
+    val localAccountSession: StateFlow<LocalAccountSession?> = localAccountRepo.currentAccountFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null
+        )
+
+    private val _authBusy = MutableStateFlow(false)
+    val authBusy: StateFlow<Boolean> = _authBusy.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _localFix0ZipAvailable = MutableStateFlow(false)
+    val localFix0ZipAvailable: StateFlow<Boolean> = _localFix0ZipAvailable.asStateFlow()
+
+    private val _localResourcesZipAvailable = MutableStateFlow(false)
+    val localResourcesZipAvailable: StateFlow<Boolean> = _localResourcesZipAvailable.asStateFlow()
+
+    private val _installingPackTitle = MutableStateFlow<String?>(null)
+    val installingPackTitle: StateFlow<String?> = _installingPackTitle.asStateFlow()
+
+    private val _aiMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
+    val aiMessages: StateFlow<List<AiChatMessage>> = _aiMessages.asStateFlow()
+
+    private val _aiBusy = MutableStateFlow(false)
+    val aiBusy: StateFlow<Boolean> = _aiBusy.asStateFlow()
+
+    private val _aiError = MutableStateFlow<String?>(null)
+    val aiError: StateFlow<String?> = _aiError.asStateFlow()
+
     private val _localModTarAvailable = MutableStateFlow(false)
     val localModTarAvailable: StateFlow<Boolean> = _localModTarAvailable.asStateFlow()
 
@@ -126,28 +169,47 @@ class AppCoreViewModel(
 
     val builtInPacks: List<SkinPackItem> = BuiltInModCatalog.defaultPacks
 
+    private val pendingAutoInstallPacks = mutableMapOf<String, SkinPackItem>()
     private var pendingAutoOpenShizuku = false
     private var pendingSwitchToFixLqTab = false
 
     init {
         _localModTarAvailable.value = bridge.findLocalModTar(null) != null
+        _localFix0ZipAvailable.value = bridge.findDownloadedZipForPack(BuiltInModCatalog.fixUpdate0ZipPack) != null
+        _localResourcesZipAvailable.value = bridge.findDownloadedZipForPack(BuiltInModCatalog.fixSkinResourcesPack) != null
+
         viewModelScope.launch {
             downloader.completedEvents.collect { completed ->
                 _completedPackEvents.tryEmit(completed.packId)
-                if (completed.packId == MOD_TAR_PACK_ID) {
-                    _localModTarAvailable.value = true
-                    _statusBanner.value = "Đã tải xong mod.tar, đang kiểm tra nạp FIX AUTO PRO..."
-                    val prefs = localPreferences.value
-                    val methodReady = when (prefs.executionMethod) {
-                        ExecutionMethod.SHIZUKU -> shizukuManager.connectionState.value is ShizukuConnectionState.Connected
-                        ExecutionMethod.ADB_WIFI -> true
-                        ExecutionMethod.STANDARD_SAF -> bridge.hasPersistedSafGrant(prefs.safTreeUri)
+                when (completed.packId) {
+                    MOD_TAR_PACK_ID -> {
+                        _localModTarAvailable.value = true
+                        _statusBanner.value = "Đã tải xong mod.tar, đang kiểm tra nạp FIX AUTO PRO..."
+                        if (isExecutionReadyForAutoInstall(localPreferences.value)) {
+                            applyModTarToLq()
+                        }
                     }
-                    if (methodReady) {
-                        applyModTarToLq()
+
+                    else -> {
+                        if (completed.packId == BuiltInModCatalog.fixUpdate0ZipPack.id) {
+                            _localFix0ZipAvailable.value = true
+                        }
+                        if (completed.packId == BuiltInModCatalog.fixSkinResourcesPack.id) {
+                            _localResourcesZipAvailable.value = true
+                        }
+                        val autoPack = pendingAutoInstallPacks.remove(completed.packId)
+                        if (autoPack != null) {
+                            _pendingDownloadPack.value = null
+                            if (isExecutionReadyForAutoInstall(localPreferences.value)) {
+                                _statusBanner.value = "Đã tải xong ${completed.fileName}, đang tự cài vào Liên Quân..."
+                                injectPackIntoLq(autoPack)
+                            } else {
+                                _statusBanner.value = "Đã tải xong ${completed.fileName}! Kết nối ${localPreferences.value.executionMethod.shortBadge} để nạp vào LQ."
+                            }
+                        } else if (localPreferences.value.notifyOnComplete) {
+                            _statusBanner.value = "Đã tải xong: ${completed.fileName}"
+                        }
                     }
-                } else if (localPreferences.value.notifyOnComplete) {
-                    _statusBanner.value = "Đã tải xong: ${completed.fileName}"
                 }
             }
         }
@@ -175,6 +237,8 @@ class AppCoreViewModel(
         _gameStatus.value = bridge.detectInstalledGame()
         _shizukuStatus.value = bridge.checkShizukuStatus()
         _localModTarAvailable.value = bridge.findLocalModTar(localPreferences.value.modTarUri) != null
+        _localFix0ZipAvailable.value = bridge.findDownloadedZipForPack(BuiltInModCatalog.fixUpdate0ZipPack) != null
+        _localResourcesZipAvailable.value = bridge.findDownloadedZipForPack(BuiltInModCatalog.fixSkinResourcesPack) != null
         shizukuManager.refreshState(autoBindIfPermitted = true)
         val prefs = localPreferences.value
         when (prefs.executionMethod) {
@@ -242,14 +306,89 @@ class AppCoreViewModel(
         _statusBanner.value = null
     }
 
+    fun isPackDownloadedLocally(pack: SkinPackItem): Boolean {
+        val completed = (downloadStates.value[pack.id] as? DownloadState.Completed)?.contentUri
+        return completed != null || bridge.findDownloadedZipForPack(pack) != null
+    }
+
+    private fun isExecutionReadyForAutoInstall(prefs: LocalAppPreferences): Boolean =
+        when (prefs.executionMethod) {
+            ExecutionMethod.SHIZUKU -> shizukuManager.connectionState.value is ShizukuConnectionState.Connected
+            ExecutionMethod.ADB_WIFI -> _adbProbeResult.value?.reachable == true
+            ExecutionMethod.STANDARD_SAF -> bridge.hasPersistedSafGrant(prefs.safTreeUri)
+        }
+
+    fun smartTapPack(pack: SkinPackItem) {
+        val alreadyOnDevice = isPackDownloadedLocally(pack)
+        if (alreadyOnDevice) {
+            val prefs = localPreferences.value
+            if (isExecutionReadyForAutoInstall(prefs)) {
+                _pendingDownloadPack.value = null
+                _statusBanner.value = "Đã có tệp ${pack.fileName} — tự động cài vào Liên Quân..."
+                injectPackIntoLq(pack)
+            } else {
+                downloader.clearError(pack.id)
+                _pendingDownloadPack.value = pack
+                _statusBanner.value = "Đã có sẵn ${pack.fileName}. Hãy kết nối ${prefs.executionMethod.shortBadge} để tự cài."
+            }
+            return
+        }
+
+        val currentDl = downloadStates.value[pack.id]
+        if (currentDl is DownloadState.Downloading || currentDl is DownloadState.Resolving) {
+            _pendingDownloadPack.value = pack
+            return
+        }
+
+        downloader.clearError(pack.id)
+        pendingAutoInstallPacks[pack.id] = pack
+        _pendingDownloadPack.value = pack
+        BackgroundDownloadService.enqueuePackDownload(
+            appContext,
+            pack,
+            localPreferences.value.autoResolveDirectLink
+        )
+        _statusBanner.value = "Đang tải chạy ngầm ${pack.fileName} — xong sẽ tự cài..."
+    }
+
+    fun onFixUpdate0ZipClicked() {
+        smartTapPack(BuiltInModCatalog.fixUpdate0ZipPack)
+    }
+
+    fun onFixSkinResourcesClicked() {
+        smartTapPack(BuiltInModCatalog.fixSkinResourcesPack)
+    }
+
     fun startConfirmedDownload() {
         val pack = _pendingDownloadPack.value ?: return
+        pendingAutoInstallPacks[pack.id] = pack
         val autoResolve = localPreferences.value.autoResolveDirectLink
         BackgroundDownloadService.enqueuePackDownload(appContext, pack, autoResolve)
         _statusBanner.value = "Đã bắt đầu tải chạy ngầm: ${pack.fileName}"
     }
 
+    fun startDirectPackDownloadFromWebView(
+        pack: SkinPackItem,
+        directUrl: String,
+        cookie: String?,
+        userAgent: String?
+    ) {
+        downloader.clearError(pack.id)
+        pendingAutoInstallPacks[pack.id] = pack
+        BackgroundDownloadService.enqueueDirectDownload(
+            context = appContext,
+            packId = pack.id,
+            fileName = pack.fileName,
+            directUrl = directUrl,
+            fallbackUrl = pack.downloadUrl,
+            cookie = cookie,
+            userAgent = userAgent
+        )
+        _statusBanner.value = "Đang tải chạy ngầm ${pack.fileName}..."
+    }
+
     fun cancelDownload(packId: String) {
+        pendingAutoInstallPacks.remove(packId)
         BackgroundDownloadService.cancelDownload(appContext, packId)
         downloader.cancelDownload(packId)
         _statusBanner.value = "Đã hủy tải xuống."
@@ -262,8 +401,51 @@ class AppCoreViewModel(
     fun saveCustomProfile(displayName: String, bio: String) {
         viewModelScope.launch {
             settingsDataStore.setCustomProfile(displayName, bio)
+            localAccountRepo.updateProfile(displayName, bio)
             _statusBanner.value = "Đã cập nhật hồ sơ cá nhân."
         }
+    }
+
+    fun registerLocalAccount(usernameOrEmail: String, displayName: String, password: String) {
+        viewModelScope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            val res = localAccountRepo.register(usernameOrEmail, displayName, password)
+            res.onSuccess { session ->
+                settingsDataStore.setCustomProfile(session.displayName, session.bio)
+                _statusBanner.value = "Đăng ký thành công! Xin chào ${session.displayName}."
+            }.onFailure { err ->
+                _authError.value = err.localizedMessage ?: "Không thể đăng ký tài khoản."
+            }
+            _authBusy.value = false
+        }
+    }
+
+    fun loginLocalAccount(usernameOrEmail: String, password: String) {
+        viewModelScope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            val res = localAccountRepo.login(usernameOrEmail, password)
+            res.onSuccess { session ->
+                settingsDataStore.setCustomProfile(session.displayName, session.bio)
+                _statusBanner.value = "Đăng nhập thành công (${session.displayName})."
+            }.onFailure { err ->
+                _authError.value = err.localizedMessage ?: "Đăng nhập thất bại."
+            }
+            _authBusy.value = false
+        }
+    }
+
+    fun logoutLocalAccount() {
+        viewModelScope.launch {
+            localAccountRepo.logout()
+            _authError.value = null
+            _statusBanner.value = "Đã đăng xuất tài khoản."
+        }
+    }
+
+    fun clearAuthError() {
+        _authError.value = null
     }
 
     fun setNotifyOnComplete(enabled: Boolean) {
@@ -682,22 +864,29 @@ class AppCoreViewModel(
         when (prefs.executionMethod) {
             ExecutionMethod.SHIZUKU -> {
                 if (shizukuManager.connectionState.value !is ShizukuConnectionState.Connected) {
+                    val msg = "Shizuku chưa kết nối — hãy kết nối Shizuku để tự cài ${pack.fileName}."
                     _bridgeActionResult.value = BridgeActionResult(
                         success = false,
-                        summary = "Shizuku chưa kết nối.",
-                        logs = listOf("Hãy bấm nút \"Kết nối Shizuku\" để cấp quyền và tự mở $targetPkg trước.")
+                        summary = msg,
+                        logs = listOf("Bấm \"Kết nối Shizuku & Mở kgvn\" ở tab Fix LQ để cấp quyền và tự mở $targetPkg.")
                     )
+                    _statusBanner.value = msg
+                    _selectedTab.value = MainTab.FIX_LQ
                     return
                 }
                 viewModelScope.launch {
                     _bridgeBusy.value = true
+                    _installingPackTitle.value = pack.fileName
                     val stagedZip = bridge.stageZipForShellAccess(zipUri, pack.fileName)
                     if (stagedZip == null) {
+                        val err = "Không thể chuẩn bị tệp ZIP cho Shizuku đọc."
                         _bridgeActionResult.value = BridgeActionResult(
                             success = false,
-                            summary = "Không thể chuẩn bị tệp ZIP cho Shizuku đọc.",
+                            summary = err,
                             logs = listOf("Hãy thử tải lại gói mod ở tab Mod Skin.")
                         )
+                        _statusBanner.value = err
+                        _installingPackTitle.value = null
                         _bridgeBusy.value = false
                         return@launch
                     }
@@ -710,6 +899,8 @@ class AppCoreViewModel(
                     }
                     val result = shizukuManager.extractZip(stagedZip, destDir)
                     _bridgeActionResult.value = result
+                    _statusBanner.value = result.summary
+                    _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
                         loadShizukuDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
@@ -720,13 +911,17 @@ class AppCoreViewModel(
             ExecutionMethod.ADB_WIFI -> {
                 viewModelScope.launch {
                     _bridgeBusy.value = true
+                    _installingPackTitle.value = pack.fileName
                     val stagedZip = bridge.stageZipForShellAccess(zipUri, pack.fileName)
                     if (stagedZip == null) {
+                        val err = "Không thể chuẩn bị tệp ZIP cho ADB WiFi đọc."
                         _bridgeActionResult.value = BridgeActionResult(
                             success = false,
-                            summary = "Không thể chuẩn bị tệp ZIP cho ADB WiFi đọc.",
+                            summary = err,
                             logs = listOf("Hãy thử tải lại gói mod ở tab Mod Skin.")
                         )
+                        _statusBanner.value = err
+                        _installingPackTitle.value = null
                         _bridgeBusy.value = false
                         return@launch
                     }
@@ -739,6 +934,8 @@ class AppCoreViewModel(
                     }
                     val result = adbClient.extractZip(prefs.adbHost, prefs.adbPort, stagedZip, destDir)
                     _bridgeActionResult.value = result
+                    _statusBanner.value = result.summary
+                    _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
                         loadAdbDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
@@ -749,15 +946,19 @@ class AppCoreViewModel(
             ExecutionMethod.STANDARD_SAF -> {
                 val safUri = prefs.safTreeUri
                 if (!bridge.hasPersistedSafGrant(safUri)) {
+                    val msg = "Chưa cấp quyền SAF — hãy mở Fix LQ để cấp quyền Android/data/$targetPkg."
                     _bridgeActionResult.value = BridgeActionResult(
                         success = false,
-                        summary = "Chưa cấp quyền thư mục Android/data qua SAF.",
-                        logs = listOf("Hãy bấm nút \"Cấp quyền thư mục dữ liệu LQ (SAF)\" rồi chọn thư mục Android/data/$targetPkg.")
+                        summary = msg,
+                        logs = listOf("Bấm nút \"Cấp quyền thư mục dữ liệu LQ (SAF)\" rồi chọn Android/data/$targetPkg.")
                     )
+                    _statusBanner.value = msg
+                    _selectedTab.value = MainTab.FIX_LQ
                     return
                 }
                 viewModelScope.launch {
                     _bridgeBusy.value = true
+                    _installingPackTitle.value = pack.fileName
                     val targetFolderUri = if (currentBrowser.activeMethod == ExecutionMethod.STANDARD_SAF &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
@@ -767,6 +968,8 @@ class AppCoreViewModel(
                     }
                     val result = bridge.injectZipIntoSafTree(zipUri, safUri!!, targetFolderUri)
                     _bridgeActionResult.value = result
+                    _statusBanner.value = result.summary
+                    _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
                         refreshCurrentDirectory()
@@ -943,6 +1146,7 @@ class AppCoreViewModel(
                 _showModTarSheet.value = false
                 viewModelScope.launch {
                     _bridgeBusy.value = true
+                    _installingPackTitle.value = LqEnvironmentBridge.MOD_TAR_FILENAME
                     val destDir = if (currentBrowser.activeMethod == ExecutionMethod.SHIZUKU &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
@@ -952,6 +1156,8 @@ class AppCoreViewModel(
                     }
                     val result = shizukuManager.extractTarFromUriOrPath(tarUri, destDir)
                     _bridgeActionResult.value = result
+                    _statusBanner.value = result.summary
+                    _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
                         loadShizukuDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
@@ -972,6 +1178,7 @@ class AppCoreViewModel(
                 _showModTarSheet.value = false
                 viewModelScope.launch {
                     _bridgeBusy.value = true
+                    _installingPackTitle.value = LqEnvironmentBridge.MOD_TAR_FILENAME
                     val destDir = if (currentBrowser.activeMethod == ExecutionMethod.ADB_WIFI &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
@@ -981,6 +1188,8 @@ class AppCoreViewModel(
                     }
                     val result = adbClient.extractTar(prefs.adbHost, prefs.adbPort, tarPath, destDir)
                     _bridgeActionResult.value = result
+                    _statusBanner.value = result.summary
+                    _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
                         loadAdbDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
@@ -1001,6 +1210,7 @@ class AppCoreViewModel(
                 _showModTarSheet.value = false
                 viewModelScope.launch {
                     _bridgeBusy.value = true
+                    _installingPackTitle.value = LqEnvironmentBridge.MOD_TAR_FILENAME
                     val targetFolderUri = if (currentBrowser.activeMethod == ExecutionMethod.STANDARD_SAF &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
@@ -1010,6 +1220,7 @@ class AppCoreViewModel(
                     }
                     val result = bridge.extractTarIntoSafTree(tarUri, safUri!!, targetFolderUri)
                     _bridgeActionResult.value = result
+                    _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
                         refreshCurrentDirectory()
@@ -1017,6 +1228,99 @@ class AppCoreViewModel(
                 }
             }
         }
+    }
+
+    // --- Groq 120B AI Assistant ---
+
+    fun askAiAssistant(prompt: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty() || _aiBusy.value) return
+        val nowLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val userMsg = AiChatMessage(
+            id = UUID.randomUUID().toString(),
+            isUser = true,
+            content = clean,
+            timestampLabel = nowLabel
+        )
+        val historySnapshot = _aiMessages.value
+        _aiMessages.value = historySnapshot + userMsg
+        _aiError.value = null
+        _aiBusy.value = true
+
+        viewModelScope.launch {
+            val snapshot = buildDiagnosticSnapshot()
+            val reply = aiClient.askGroq120B(clean, historySnapshot, snapshot)
+            reply.onSuccess { text ->
+                val aiMsg = AiChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    isUser = false,
+                    content = text,
+                    timestampLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                )
+                _aiMessages.value = _aiMessages.value + aiMsg
+            }.onFailure { err ->
+                _aiError.value = err.localizedMessage ?: "Không thể nhận phản hồi từ Groq 120B."
+            }
+            _aiBusy.value = false
+        }
+    }
+
+    fun runAiSystemCheck() {
+        refreshEnvironmentStatuses()
+        askAiAssistant(
+            "Hãy kiểm tra toàn bộ trạng thái máy và cấu hình hiện tại của tôi (Liên Quân, Shizuku/ADB/SAF, các gói mod.tar, 0.zip, Resources.zip). Báo rõ mục nào đã ổn và bước tiếp theo tôi cần làm là gì?"
+        )
+    }
+
+    fun diagnoseLastErrorAi() {
+        val lastErr = _bridgeActionResult.value?.summary
+            ?: downloadStates.value.values.filterIsInstance<DownloadState.Error>().firstOrNull()?.message
+        val prompt = if (!lastErr.isNullOrBlank()) {
+            "Tôi đang gặp lỗi: \"$lastErr\". Hãy phân tích nguyên nhân và hướng dẫn cách sửa triệt để bằng 0.zip, Resources.zip, mod.tar hoặc công cụ trong Fix LQ."
+        } else {
+            "Hãy liệt kê các lỗi thường gặp khi mod skin Liên Quân (lỗi 20% mạng, mất hiệu ứng, lỗi màn hình đen, lỗi Update) và cách dùng 0.zip / Resources.zip / mod.tar để sửa nhanh."
+        }
+        askAiAssistant(prompt)
+    }
+
+    fun runBeginnerGuideAi() {
+        askAiAssistant(
+            "Tôi là người mới sử dụng Pro Mod Skin lần đầu. Hãy hướng dẫn từng bước ngắn gọn từ cách chọn Shizuku/ADB WiFi/SAF, tải & tự động cài skin, cho tới cách dùng 0.zip và Resources.zip khi gặp lỗi."
+        )
+    }
+
+    fun clearAiMessages() {
+        _aiMessages.value = emptyList()
+        _aiError.value = null
+    }
+
+    private fun buildDiagnosticSnapshot(): AppDiagnosticSnapshot {
+        val prefs = localPreferences.value
+        val gs = _gameStatus.value
+        val shizukuDesc = when (val st = shizukuManager.connectionState.value) {
+            ShizukuConnectionState.NotInstalled -> "Chưa cài trên máy"
+            ShizukuConnectionState.ServiceNotRunning -> "Đã cài nhưng chưa bật dịch vụ"
+            ShizukuConnectionState.PermissionRequired -> "Đang chạy, chờ cấp quyền"
+            ShizukuConnectionState.Binding -> "Đang kết nối"
+            is ShizukuConnectionState.Connected -> "Đã kết nối (UID ${st.uid})"
+            is ShizukuConnectionState.Error -> "Lỗi: ${st.message}"
+        }
+        val sessionDl = downloadStates.value.values.filterIsInstance<DownloadState.Completed>().map { it.packId }.toSet()
+        return AppDiagnosticSnapshot(
+            gameInstalled = gs.installed,
+            gamePackage = gs.packageName,
+            gameVersion = gs.versionName,
+            executionMethod = prefs.executionMethod,
+            shizukuStatusText = shizukuDesc,
+            adbReachable = _adbProbeResult.value?.reachable,
+            hasSafGrant = bridge.hasPersistedSafGrant(prefs.safTreeUri),
+            browserPath = _browserState.value.displayPath,
+            downloadedPackCount = (prefs.downloadedPackIds + sessionDl).size,
+            modTarReady = _localModTarAvailable.value,
+            updateFix0ZipReady = _localFix0ZipAvailable.value,
+            resourcesFixZipReady = _localResourcesZipAvailable.value,
+            lastActionSummary = _bridgeActionResult.value?.summary
+        )
     }
 
     override fun onCleared() {

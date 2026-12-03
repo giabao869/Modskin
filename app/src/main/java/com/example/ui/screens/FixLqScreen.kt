@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AdbProbeResult
 import com.example.data.BridgeActionResult
+import com.example.data.BuiltInModCatalog
 import com.example.data.DownloadState
 import com.example.data.ExecutionMethod
 import com.example.data.GamePackageStatus
@@ -82,6 +83,7 @@ import com.example.data.SkinPackItem
 import com.example.shizuku.ShizukuConnectionState
 import com.example.ui.DirectoryBrowserState
 import com.example.ui.components.BloomDownloadProgressCard
+import com.example.ui.components.BloomInstallingCard
 import com.example.ui.components.ModTarAutoProSheet
 import com.example.ui.theme.ProModTheme
 import java.util.Locale
@@ -96,10 +98,15 @@ fun FixLqScreen(
     isProbingAdb: Boolean,
     browserState: DirectoryBrowserState,
     bridgeBusy: Boolean,
+    installingPackTitle: String?,
     bridgeActionResult: BridgeActionResult?,
     builtInPacks: List<SkinPackItem>,
     localModTarAvailable: Boolean,
     modTarDownloadState: DownloadState,
+    localFix0ZipAvailable: Boolean,
+    fix0ZipDownloadState: DownloadState,
+    localResourcesZipAvailable: Boolean,
+    resourcesZipDownloadState: DownloadState,
     showModTarSheet: Boolean,
     bridge: LqEnvironmentBridge,
     onRefreshStatus: () -> Unit,
@@ -114,6 +121,9 @@ fun FixLqScreen(
     onDeleteBrowserEntry: (RemoteDirEntry) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
     onFixAutoProClicked: () -> Unit,
+    onFixUpdate0ZipClicked: () -> Unit,
+    onFixSkinResourcesClicked: () -> Unit,
+    onCancelPackDownload: (String) -> Unit,
     onOpenModTarSheet: () -> Unit,
     onDismissModTarSheet: () -> Unit,
     onModTarDirectResolved: (String, String?, String?) -> Unit,
@@ -205,6 +215,15 @@ fun FixLqScreen(
                             tint = colors.accentText
                         )
                     }
+                }
+            }
+
+            if (bridgeBusy && !installingPackTitle.isNullOrBlank()) {
+                item {
+                    BloomInstallingCard(
+                        targetTitle = installingPackTitle,
+                        executionBadge = preferences.executionMethod.shortBadge
+                    )
                 }
             }
 
@@ -837,6 +856,52 @@ fun FixLqScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
                     )
+
+                    FixActionTile(
+                        icon = Icons.Rounded.Build,
+                        title = if (localFix0ZipAvailable) {
+                            "Fix Update • 0.zip (Đã có sẵn -> Tự cài)"
+                        } else {
+                            "Fix Update • 0.zip (Tải ngầm & Tự cài)"
+                        },
+                        subtitle = "Gói vá lỗi mục Update & khôi phục dữ liệu cập nhật Liên Quân",
+                        enabled = !bridgeBusy &&
+                            fix0ZipDownloadState !is DownloadState.Downloading &&
+                            fix0ZipDownloadState !is DownloadState.Resolving,
+                        onClick = onFixUpdate0ZipClicked,
+                        testTag = "fix_lq_0zip_button"
+                    )
+                    if (fix0ZipDownloadState is DownloadState.Downloading ||
+                        fix0ZipDownloadState is DownloadState.Resolving
+                    ) {
+                        BloomDownloadProgressCard(
+                            downloadState = fix0ZipDownloadState,
+                            onCancel = { onCancelPackDownload(BuiltInModCatalog.fixUpdate0ZipPack.id) }
+                        )
+                    }
+
+                    FixActionTile(
+                        icon = Icons.Rounded.AutoFixHigh,
+                        title = if (localResourcesZipAvailable) {
+                            "Fix Mod Skin • Resources.zip (Đã có -> Tự cài)"
+                        } else {
+                            "Fix Mod Skin • Resources.zip (Tải ngầm & Tự cài)"
+                        },
+                        subtitle = "Khôi phục thư mục Resources khi Mod Skin bị lỗi hiệu ứng hoặc mạng",
+                        enabled = !bridgeBusy &&
+                            resourcesZipDownloadState !is DownloadState.Downloading &&
+                            resourcesZipDownloadState !is DownloadState.Resolving,
+                        onClick = onFixSkinResourcesClicked,
+                        testTag = "fix_lq_resources_button"
+                    )
+                    if (resourcesZipDownloadState is DownloadState.Downloading ||
+                        resourcesZipDownloadState is DownloadState.Resolving
+                    ) {
+                        BloomDownloadProgressCard(
+                            downloadState = resourcesZipDownloadState,
+                            onCancel = { onCancelPackDownload(BuiltInModCatalog.fixSkinResourcesPack.id) }
+                        )
+                    }
 
                     FixActionTile(
                         icon = Icons.Rounded.CleaningServices,

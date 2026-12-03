@@ -38,18 +38,22 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Subject
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,10 +84,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.auth.LocalAccountSession
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
 import com.example.data.AdbProbeResult
@@ -93,7 +101,6 @@ import com.example.data.LqEnvironmentBridge
 import com.example.data.ShizukuAppStatus
 import com.example.shizuku.ShizukuConnectionState
 import com.example.ui.components.HeroMosaicBackground
-import com.example.ui.theme.FacebookBlue
 import com.example.ui.theme.GoogleBlue
 import com.example.ui.theme.ProModTheme
 import com.google.firebase.auth.FirebaseUser
@@ -101,6 +108,9 @@ import com.google.firebase.auth.FirebaseUser
 @Composable
 fun SettingsScreen(
     currentUser: FirebaseUser?,
+    localAccount: LocalAccountSession?,
+    authBusy: Boolean,
+    authError: String?,
     preferences: LocalAppPreferences,
     downloadedPackCount: Int,
     gameStatus: GamePackageStatus,
@@ -109,6 +119,10 @@ fun SettingsScreen(
     adbProbeResult: AdbProbeResult?,
     isProbingAdb: Boolean,
     bridge: LqEnvironmentBridge,
+    onLoginLocal: (usernameOrEmail: String, password: String) -> Unit,
+    onRegisterLocal: (usernameOrEmail: String, displayName: String, password: String) -> Unit,
+    onLogoutLocal: () -> Unit,
+    onClearAuthError: () -> Unit,
     onSelectExecutionMethod: (ExecutionMethod) -> Unit,
     onConnectShizuku: () -> Unit,
     onTestAdbEndpoint: (host: String, port: Int) -> Unit,
@@ -125,9 +139,14 @@ fun SettingsScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isSigningIn by remember { mutableStateOf(false) }
-    var authErrorMessage by remember { mutableStateOf<String?>(null) }
-    var showFacebookNotice by remember { mutableStateOf(false) }
+    var googleErrorMessage by remember { mutableStateOf<String?>(null) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+
+    var isRegisterMode by rememberSaveable { mutableStateOf(false) }
+    var usernameInput by rememberSaveable { mutableStateOf("") }
+    var displayNameInput by rememberSaveable { mutableStateOf("") }
+    var passwordInput by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
 
     var adbHostInput by remember(preferences.adbHost) { mutableStateOf(preferences.adbHost) }
     var adbPortInput by remember(preferences.adbPort) { mutableStateOf(preferences.adbPort.toString()) }
@@ -153,10 +172,13 @@ fun SettingsScreen(
     }
 
     val resolvedDisplayName = preferences.customDisplayName.ifBlank {
-        currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "Thành viên Pro Mod"
+        localAccount?.displayName?.takeIf { it.isNotBlank() }
+            ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: "Thành viên Pro Mod"
     }
     val resolvedBio = preferences.customBio.ifBlank {
-        if (currentUser != null) "Đã kết nối tài khoản đồng bộ đám mây" else "Chưa đặt tiểu sử..."
+        localAccount?.bio?.takeIf { it.isNotBlank() }
+            ?: if (currentUser != null) "Đã kết nối đồng bộ đám mây Google" else "Chưa đặt tiểu sử..."
     }
 
     Box(
@@ -251,7 +273,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Phiên bản 1.3.0",
+                                text = "Phiên bản 1.4.0",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.accentText,
                                 fontWeight = FontWeight.Bold
@@ -350,7 +372,13 @@ fun SettingsScreen(
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.Bold
                             )
-                            if (currentUser?.email?.isNotBlank() == true) {
+                            if (localAccount != null) {
+                                Text(
+                                    text = localAccount.usernameOrEmail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            } else if (currentUser?.email?.isNotBlank() == true) {
                                 Text(
                                     text = currentUser.email.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
@@ -397,7 +425,12 @@ fun SettingsScreen(
                                     color = colors.textSecondary
                                 )
                                 Text(
-                                    text = if (currentUser != null) "Đã đồng bộ Google" else "Chế độ cục bộ",
+                                    text = when {
+                                        localAccount != null && currentUser != null -> "Tài khoản + Cloud Sync"
+                                        localAccount != null -> "Đã đăng nhập tài khoản"
+                                        currentUser != null -> "Đã đồng bộ Google"
+                                        else -> "Chế độ khách"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary,
                                     fontWeight = FontWeight.Bold
@@ -414,7 +447,7 @@ fun SettingsScreen(
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = if (currentUser != null) "Cloud Sync" else "Miễn phí",
+                                        text = if (currentUser != null) "Cloud Sync" else if (localAccount != null) "Thành viên" else "Miễn phí",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.accentText,
                                         fontWeight = FontWeight.Bold
@@ -505,8 +538,124 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (currentUser == null) {
-                        if (authErrorMessage != null) {
+                    // Đăng ký / Đăng nhập tài khoản riêng (Hoạt động ổn định trên mọi APK chia sẻ)
+                    if (localAccount == null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.surfaceElevated)
+                                .border(1.dp, colors.surfaceBorder, RoundedCornerShape(50))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (!isRegisterMode) colors.accentFill else Color.Transparent)
+                                    .clickable {
+                                        isRegisterMode = false
+                                        onClearAuthError()
+                                    }
+                                    .testTag("auth_mode_login"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.auth_login),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (!isRegisterMode) colors.onAccent else colors.textSecondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isRegisterMode) colors.accentFill else Color.Transparent)
+                                    .clickable {
+                                        isRegisterMode = true
+                                        onClearAuthError()
+                                    }
+                                    .testTag("auth_mode_register"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.auth_register),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isRegisterMode) colors.onAccent else colors.textSecondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = usernameInput,
+                            onValueChange = {
+                                usernameInput = it
+                                if (authError != null) onClearAuthError()
+                            },
+                            label = { Text("Tên đăng nhập hoặc Email") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Rounded.Person, contentDescription = null)
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_username_input")
+                        )
+
+                        if (isRegisterMode) {
+                            OutlinedTextField(
+                                value = displayNameInput,
+                                onValueChange = { displayNameInput = it },
+                                label = { Text("Tên hiển thị (tuỳ chọn)") },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Rounded.Subject, contentDescription = null)
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_display_name_input")
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = passwordInput,
+                            onValueChange = {
+                                passwordInput = it
+                                if (authError != null) onClearAuthError()
+                            },
+                            label = { Text("Mật khẩu (ít nhất 6 ký tự)") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Rounded.Lock, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showPassword = !showPassword },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showPassword) "Ẩn mật khẩu" else "Hiện mật khẩu"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_password_input")
+                        )
+
+                        if (authError != null) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -515,7 +664,7 @@ fun SettingsScreen(
                                     .padding(12.dp)
                             ) {
                                 Text(
-                                    text = authErrorMessage!!,
+                                    text = authError,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.error
                                 )
@@ -524,111 +673,47 @@ fun SettingsScreen(
 
                         Button(
                             onClick = {
-                                authErrorMessage = null
-                                isSigningIn = true
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    scope = scope,
-                                    onAuthSuccess = {
-                                        isSigningIn = false
-                                        authErrorMessage = null
-                                    },
-                                    onAuthError = { msg ->
-                                        isSigningIn = false
-                                        authErrorMessage = msg
-                                    },
-                                    onAuthCancelled = { cancelMsg ->
-                                        isSigningIn = false
-                                        authErrorMessage = cancelMsg
-                                    }
-                                )
+                                if (isRegisterMode) {
+                                    onRegisterLocal(usernameInput, displayNameInput, passwordInput)
+                                } else {
+                                    onLoginLocal(usernameInput, passwordInput)
+                                }
                             },
-                            enabled = !isSigningIn,
+                            enabled = !authBusy,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                                 .height(50.dp)
-                                .testTag("google_sign_in_button"),
+                                .testTag("auth_submit_button"),
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (colors.isDark) Color.White else colors.surfaceElevated,
-                                contentColor = Color(0xFF15161C)
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
                             )
                         ) {
-                            if (isSigningIn) {
+                            if (authBusy) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = GoogleBlue,
+                                    color = colors.onAccent,
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Đang kết nối Google...")
+                                Text("Đang xử lý...")
                             } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Public,
-                                    contentDescription = null,
-                                    tint = GoogleBlue,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = stringResource(R.string.sign_in_google),
+                                    text = if (isRegisterMode) "Đăng ký tài khoản" else "Đăng nhập",
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
-
-                        Button(
-                            onClick = { showFacebookNotice = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .height(50.dp)
-                                .testTag("facebook_sign_in_button"),
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FacebookBlue,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                text = "f",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.sign_in_facebook),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDone,
-                                contentDescription = null,
-                                tint = colors.success,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Đã đồng bộ dữ liệu đám mây với Google",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.success
-                            )
-                        }
-
                         OutlinedButton(
-                            onClick = { signOut(credentialManager, scope) },
+                            onClick = onLogoutLocal,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                                 .height(48.dp)
-                                .testTag("sign_out_button"),
+                                .testTag("local_logout_button"),
                             shape = RoundedCornerShape(50)
                         ) {
                             Icon(
@@ -639,10 +724,107 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.sign_out),
+                                text = "Đăng xuất (${localAccount.usernameOrEmail})",
                                 color = colors.error,
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+                    }
+
+                    // Optional Google Cloud Sync (Secondary)
+                    if (googleErrorMessage != null) {
+                        Text(
+                            text = googleErrorMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
+
+                    if (currentUser == null) {
+                        OutlinedButton(
+                            onClick = {
+                                googleErrorMessage = null
+                                isSigningIn = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onAuthSuccess = {
+                                        isSigningIn = false
+                                        googleErrorMessage = null
+                                    },
+                                    onAuthError = { msg ->
+                                        isSigningIn = false
+                                        googleErrorMessage = msg
+                                    },
+                                    onAuthCancelled = { cancelMsg ->
+                                        isSigningIn = false
+                                        googleErrorMessage = cancelMsg
+                                    }
+                                )
+                            },
+                            enabled = !isSigningIn,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .height(46.dp)
+                                .testTag("google_sign_in_button"),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            if (isSigningIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = GoogleBlue,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Đang đồng bộ Google...", color = colors.textPrimary)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Public,
+                                    contentDescription = null,
+                                    tint = GoogleBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.sign_in_google),
+                                    color = colors.textSecondary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = colors.success,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Cloud Sync: ${currentUser.email ?: "Google"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.success,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = { signOut(credentialManager, scope) },
+                                modifier = Modifier.testTag("sign_out_button")
+                            ) {
+                                Text("Ngắt Google", color = colors.error)
+                            }
                         }
                     }
                 }
@@ -988,7 +1170,7 @@ fun SettingsScreen(
                     InfoRow(
                         icon = Icons.Rounded.Info,
                         label = "Phiên bản",
-                        value = "Pro Mod Skin v1.3.0"
+                        value = "Pro Mod Skin v1.4.0"
                     )
                 }
             }
@@ -1003,26 +1185,6 @@ fun SettingsScreen(
             onSave = { name, bio ->
                 showEditProfileDialog = false
                 onSaveProfile(name, bio)
-            }
-        )
-    }
-
-    if (showFacebookNotice) {
-        AlertDialog(
-            onDismissRequest = { showFacebookNotice = false },
-            containerColor = colors.surfaceCard,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textSecondary,
-            title = { Text("Đăng nhập Facebook") },
-            text = {
-                Text(
-                    "Đăng nhập bằng Facebook cần cấu hình Facebook App ID, Client Token và Key Hash chữ ký APK trên Meta for Developers. Hiện tại Google Sign-In đã được tích hợp sẵn trong app."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showFacebookNotice = false }) {
-                    Text("Đã hiểu", color = colors.accentText, fontWeight = FontWeight.Bold)
-                }
             }
         )
     }

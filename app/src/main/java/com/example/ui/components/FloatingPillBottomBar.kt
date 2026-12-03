@@ -21,10 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +60,7 @@ fun FloatingPillBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -67,8 +69,8 @@ fun FloatingPillBottomBar(
                 .clip(RoundedCornerShape(30.dp))
                 .background(colors.navPillBackground.copy(alpha = 0.96f))
                 .border(1.dp, colors.navPillBorder, RoundedCornerShape(30.dp))
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavPillItem(
@@ -90,6 +92,16 @@ fun FloatingPillBottomBar(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("nav_tab_fix_lq")
+            )
+            NavPillItem(
+                label = stringResource(R.string.tab_ai),
+                selectedIcon = Icons.Rounded.Psychology,
+                unselectedIcon = Icons.Outlined.Psychology,
+                selected = selectedTab == MainTab.AI_ASSISTANT,
+                onClick = { onSelectTab(MainTab.AI_ASSISTANT) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("nav_tab_ai")
             )
             NavPillItem(
                 label = stringResource(R.string.tab_update),
@@ -143,7 +155,7 @@ private fun NavPillItem(
             .clip(RoundedCornerShape(24.dp))
             .background(containerColor)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -151,14 +163,14 @@ private fun NavPillItem(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             color = contentColor,
             style = MaterialTheme.typography.labelMedium,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

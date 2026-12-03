@@ -19,10 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,13 +63,17 @@ import com.example.ui.theme.ProModTheme
 fun DownloadConfirmBottomSheet(
     pack: SkinPackItem,
     downloadState: DownloadState,
+    alreadyDownloadedOnDevice: Boolean = false,
     onDismiss: () -> Unit,
     onConfirmDownload: () -> Unit,
-    onCancelDownload: () -> Unit
+    onInstallNow: () -> Unit = {},
+    onCancelDownload: () -> Unit,
+    onDirectDownloadResolved: ((String, String?, String?) -> Unit)? = null
 ) {
     val colors = ProModTheme.colors
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showWebViewResolver by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -104,7 +110,11 @@ fun DownloadConfirmBottomSheet(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.confirm_download_title),
+                        text = if (alreadyDownloadedOnDevice && downloadState !is DownloadState.Downloading) {
+                            "Đã có sẵn trên máy"
+                        } else {
+                            stringResource(R.string.confirm_download_title)
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary
                     )
@@ -144,7 +154,7 @@ fun DownloadConfirmBottomSheet(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Lưu tại: Downloads/ProModSkin/ (Hỗ trợ tải chạy ngầm)",
+                    text = "Lưu tại: Downloads/ProModSkin/ (Tải xong tự động nạp vào Liên Quân)",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -195,7 +205,7 @@ fun DownloadConfirmBottomSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .background(colors.error.copy(alpha = 0.14f))
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -207,7 +217,7 @@ fun DownloadConfirmBottomSheet(
                                 tint = colors.error
                             )
                             Text(
-                                text = "Không thể tải trực tiếp trong app",
+                                text = "Không thể tự tách link — dùng tải trong app",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.error
                             )
@@ -217,10 +227,56 @@ fun DownloadConfirmBottomSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
+                        if (onDirectDownloadResolved != null) {
+                            OutlinedButton(
+                                onClick = { showWebViewResolver = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = null,
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Tải trong app (WebView)",
+                                    color = colors.accentText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
 
-                DownloadState.Idle -> Unit
+                DownloadState.Idle -> {
+                    if (alreadyDownloadedOnDevice) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.success.copy(alpha = 0.14f))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.success
+                            )
+                            Text(
+                                text = "Tệp đã có sẵn trong máy — không cần tải lại, bấm Cài ngay vào Liên Quân.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
+                }
             }
 
             Row(
@@ -228,7 +284,16 @@ fun DownloadConfirmBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        if (alreadyDownloadedOnDevice &&
+                            downloadState !is DownloadState.Downloading &&
+                            downloadState !is DownloadState.Resolving
+                        ) {
+                            onConfirmDownload()
+                        } else {
+                            onDismiss()
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
@@ -237,23 +302,28 @@ fun DownloadConfirmBottomSheet(
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = if (downloadState is DownloadState.Completed ||
-                            downloadState is DownloadState.Downloading
-                        ) {
-                            "Thu nhỏ"
-                        } else {
-                            stringResource(R.string.cancel)
+                        text = when {
+                            alreadyDownloadedOnDevice &&
+                                downloadState !is DownloadState.Downloading &&
+                                downloadState !is DownloadState.Resolving -> "Tải lại"
+                            downloadState is DownloadState.Completed ||
+                                downloadState is DownloadState.Downloading -> "Thu nhỏ"
+                            else -> stringResource(R.string.cancel)
                         },
                         color = colors.textPrimary
                     )
                 }
 
-                when (downloadState) {
-                    is DownloadState.Error -> {
+                when {
+                    downloadState is DownloadState.Error -> {
                         Button(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadState.fallbackUrl))
-                                context.startActivity(intent)
+                                if (onDirectDownloadResolved != null) {
+                                    showWebViewResolver = true
+                                } else {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadState.fallbackUrl))
+                                    context.startActivity(intent)
+                                }
                             },
                             modifier = Modifier
                                 .weight(1.3f)
@@ -267,19 +337,27 @@ fun DownloadConfirmBottomSheet(
                             )
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                imageVector = if (onDirectDownloadResolved != null) {
+                                    Icons.Rounded.Language
+                                } else {
+                                    Icons.AutoMirrored.Rounded.OpenInNew
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = stringResource(R.string.open_in_browser),
+                                text = if (onDirectDownloadResolved != null) {
+                                    "Tải MediaFire"
+                                } else {
+                                    stringResource(R.string.open_in_browser)
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
-                    is DownloadState.Resolving, is DownloadState.Downloading -> {
+                    downloadState is DownloadState.Resolving || downloadState is DownloadState.Downloading -> {
                         Button(
                             onClick = onDismiss,
                             modifier = Modifier
@@ -293,6 +371,30 @@ fun DownloadConfirmBottomSheet(
                             )
                         ) {
                             Text("Ẩn (Chạy ngầm)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    alreadyDownloadedOnDevice -> {
+                        Button(
+                            onClick = onInstallNow,
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .minimumInteractiveComponentSize()
+                                .height(50.dp)
+                                .testTag("install_cached_pack_button"),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Cài ngay vào LQ", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -317,11 +419,7 @@ fun DownloadConfirmBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (downloadState is DownloadState.Completed) {
-                                    "Tải lại"
-                                } else {
-                                    stringResource(R.string.confirm_download_cta)
-                                },
+                                text = stringResource(R.string.confirm_download_cta),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -329,6 +427,18 @@ fun DownloadConfirmBottomSheet(
                 }
             }
         }
+    }
+
+    if (showWebViewResolver && onDirectDownloadResolved != null) {
+        MediaFireWebResolverDialog(
+            pageUrl = pack.downloadUrl,
+            title = "Tải ${pack.fileName} từ MediaFire",
+            onDismiss = { showWebViewResolver = false },
+            onDownloadUrlCaptured = { directUrl, cookie, userAgent ->
+                showWebViewResolver = false
+                onDirectDownloadResolved(directUrl, cookie, userAgent)
+            }
+        )
     }
 }
 
