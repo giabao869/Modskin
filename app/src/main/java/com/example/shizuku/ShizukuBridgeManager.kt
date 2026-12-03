@@ -4,8 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.example.BuildConfig
 import com.example.data.BridgeActionResult
 import com.example.data.RemoteDirEntry
@@ -311,6 +313,62 @@ class ShizukuBridgeManager(private val appContext: Context) {
                 BridgeActionResult(
                     success = false,
                     summary = t.localizedMessage ?: "Lỗi Shizuku khi giải nén.",
+                    logs = listOf("Chi tiết: ${t.message}")
+                )
+            }
+        }
+
+    suspend fun extractTarFromUriOrPath(tarUri: Uri, destDirPath: String): BridgeActionResult =
+        withContext(Dispatchers.IO) {
+            val service = fileService ?: return@withContext BridgeActionResult(
+                success = false,
+                summary = "Shizuku chưa kết nối để giải nén mod.tar.",
+                logs = listOf("Hãy bấm \"Kết nối Shizuku\" trước.")
+            )
+            try {
+                val count = if (tarUri.scheme == "file" && !tarUri.path.isNullOrBlank()) {
+                    service.extractTarFromPath(tarUri.path, destDirPath)
+                } else {
+                    val pfd = appContext.contentResolver.openFileDescriptor(tarUri, "r")
+                        ?: return@withContext BridgeActionResult(
+                            success = false,
+                            summary = "Không thể mở tệp mod.tar để truyền cho Shizuku.",
+                            logs = listOf("URI: $tarUri")
+                        )
+                    pfd.use { descriptor ->
+                        service.extractTarFromFd(descriptor, destDirPath)
+                    }
+                }
+                when {
+                    count > 0 -> BridgeActionResult(
+                        success = true,
+                        summary = "FIX AUTO PRO (Shizuku) đã giải nén & nạp $count tệp từ mod.tar vào $destDirPath.",
+                        logs = listOf(
+                            "Nguồn: mod.tar",
+                            "Đích: $destDirPath",
+                            "Số tệp đã nạp: $count"
+                        )
+                    )
+                    count == 0 -> BridgeActionResult(
+                        success = false,
+                        summary = "Tệp mod.tar không chứa dữ liệu hợp lệ.",
+                        logs = emptyList()
+                    )
+                    count == -1 -> BridgeActionResult(
+                        success = false,
+                        summary = "Không đọc được tệp mod.tar.",
+                        logs = listOf("Hãy tải lại hoặc chọn đúng tệp mod.tar.")
+                    )
+                    else -> BridgeActionResult(
+                        success = false,
+                        summary = "Giải nén mod.tar qua Shizuku gặp lỗi ghi vào $destDirPath.",
+                        logs = listOf("Kiểm tra dung lượng trống trên máy và quyền Shizuku.")
+                    )
+                }
+            } catch (t: Throwable) {
+                BridgeActionResult(
+                    success = false,
+                    summary = t.localizedMessage ?: "Lỗi Shizuku khi giải nén mod.tar.",
                     logs = listOf("Chi tiết: ${t.message}")
                 )
             }

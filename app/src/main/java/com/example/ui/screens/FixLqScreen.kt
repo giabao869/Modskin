@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +22,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -59,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -67,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AdbProbeResult
 import com.example.data.BridgeActionResult
+import com.example.data.DownloadState
 import com.example.data.ExecutionMethod
 import com.example.data.GamePackageStatus
 import com.example.data.LocalAppPreferences
@@ -76,16 +81,9 @@ import com.example.data.ShizukuAppStatus
 import com.example.data.SkinPackItem
 import com.example.shizuku.ShizukuConnectionState
 import com.example.ui.DirectoryBrowserState
-import com.example.ui.theme.ErrorCoral
-import com.example.ui.theme.LimeVolt
-import com.example.ui.theme.OnLimeVolt
-import com.example.ui.theme.SuccessMint
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.components.BloomDownloadProgressCard
+import com.example.ui.components.ModTarAutoProSheet
+import com.example.ui.theme.ProModTheme
 import java.util.Locale
 
 @Composable
@@ -100,22 +98,34 @@ fun FixLqScreen(
     bridgeBusy: Boolean,
     bridgeActionResult: BridgeActionResult?,
     builtInPacks: List<SkinPackItem>,
+    localModTarAvailable: Boolean,
+    modTarDownloadState: DownloadState,
+    showModTarSheet: Boolean,
     bridge: LqEnvironmentBridge,
     onRefreshStatus: () -> Unit,
     onConnectShizuku: () -> Unit,
     onConnectAdb: () -> Unit,
     onSafTreeSelected: (android.net.Uri?) -> Unit,
     onJumpToGameDir: () -> Unit,
+    onJumpToSpecificPath: (String) -> Unit,
     onOpenBrowserEntry: (RemoteDirEntry) -> Unit,
     onNavigateUpDir: () -> Unit,
     onRefreshDir: () -> Unit,
     onDeleteBrowserEntry: (RemoteDirEntry) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
+    onFixAutoProClicked: () -> Unit,
+    onOpenModTarSheet: () -> Unit,
+    onDismissModTarSheet: () -> Unit,
+    onModTarDirectResolved: (String, String?, String?) -> Unit,
+    onCancelModTarDownload: () -> Unit,
+    onModTarFilePicked: (android.net.Uri) -> Unit,
+    onApplyModTarNow: () -> Unit,
     onRunCleanAction: (Set<String>, String) -> Unit,
     onOpenExecutionSettings: () -> Unit,
     onClearResult: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = ProModTheme.colors
     val context = LocalContext.current
     val hasSafGrant = remember(preferences.safTreeUri) {
         bridge.hasPersistedSafGrant(preferences.safTreeUri)
@@ -156,7 +166,7 @@ fun FixLqScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 116.dp
+                bottom = 124.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -172,12 +182,12 @@ fun FixLqScreen(
                         Text(
                             text = "Fix Liên Quân",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "Truy cập com.garena.game.kgvn, nạp tệp & sửa lỗi",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
                     IconButton(
@@ -185,13 +195,14 @@ fun FixLqScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
-                            .background(SurfaceCard)
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.surfaceBorder, CircleShape)
                             .testTag("fix_lq_refresh_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Làm mới trạng thái",
-                            tint = LimeVolt
+                            tint = colors.accentText
                         )
                     }
                 }
@@ -203,8 +214,8 @@ fun FixLqScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SurfaceCard)
-                        .border(1.dp, SurfaceBorder, RoundedCornerShape(24.dp))
+                        .background(colors.surfaceCard)
+                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -216,7 +227,7 @@ fun FixLqScreen(
                         Icon(
                             imageVector = Icons.Rounded.SportsEsports,
                             contentDescription = null,
-                            tint = if (gameStatus.installed) SuccessMint else ErrorCoral
+                            tint = if (gameStatus.installed) colors.success else colors.error
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -226,7 +237,7 @@ fun FixLqScreen(
                                     "Chưa phát hiện gói Liên Quân"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = if (gameStatus.installed) {
@@ -235,7 +246,7 @@ fun FixLqScreen(
                                     "Mục tiêu mặc định: com.garena.game.kgvn"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (gameStatus.installed) SuccessMint else TextMuted
+                                color = if (gameStatus.installed) colors.success else colors.textMuted
                             )
                         }
                     }
@@ -244,7 +255,7 @@ fun FixLqScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(SurfaceElevated)
+                            .background(colors.surfaceElevated)
                             .clickable(onClick = onOpenExecutionSettings)
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,7 +265,7 @@ fun FixLqScreen(
                             Text(
                                 text = "Phương thức: ${preferences.executionMethod.title}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = LimeVolt
+                                color = colors.accentText
                             )
                             val modeStatus = when (preferences.executionMethod) {
                                 ExecutionMethod.STANDARD_SAF -> if (hasSafGrant) {
@@ -282,13 +293,13 @@ fun FixLqScreen(
                             Text(
                                 text = modeStatus,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.textSecondary
                             )
                         }
                         Text(
                             text = "Đổi",
                             style = MaterialTheme.typography.labelLarge,
-                            color = LimeVolt,
+                            color = colors.accentText,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -310,14 +321,14 @@ fun FixLqScreen(
                                     shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (shizukuConnectionState is ShizukuConnectionState.Connected) {
-                                            SurfaceElevated
+                                            colors.surfaceElevated
                                         } else {
-                                            LimeVolt
+                                            colors.accentFill
                                         },
                                         contentColor = if (shizukuConnectionState is ShizukuConnectionState.Connected) {
-                                            SuccessMint
+                                            colors.success
                                         } else {
-                                            OnLimeVolt
+                                            colors.onAccent
                                         }
                                     )
                                 ) {
@@ -356,7 +367,7 @@ fun FixLqScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                             contentDescription = "Mở Shizuku",
-                                            tint = LimeVolt,
+                                            tint = colors.accentText,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -375,14 +386,14 @@ fun FixLqScreen(
                                     .testTag("fix_lq_connect_adb_button"),
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (adbProbeResult?.reachable == true) SurfaceElevated else LimeVolt,
-                                    contentColor = if (adbProbeResult?.reachable == true) SuccessMint else OnLimeVolt
+                                    containerColor = if (adbProbeResult?.reachable == true) colors.surfaceElevated else colors.accentFill,
+                                    contentColor = if (adbProbeResult?.reachable == true) colors.success else colors.onAccent
                                 )
                             ) {
                                 if (isProbingAdb) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
-                                        color = OnLimeVolt,
+                                        color = colors.onAccent,
                                         strokeWidth = 2.dp
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -420,8 +431,8 @@ fun FixLqScreen(
                                     .testTag("grant_saf_button"),
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (hasSafGrant) SurfaceElevated else LimeVolt,
-                                    contentColor = if (hasSafGrant) SuccessMint else OnLimeVolt
+                                    containerColor = if (hasSafGrant) colors.surfaceElevated else colors.accentFill,
+                                    contentColor = if (hasSafGrant) colors.success else colors.onAccent
                                 )
                             ) {
                                 Icon(
@@ -444,14 +455,14 @@ fun FixLqScreen(
                 }
             }
 
-            // Live LQ Directory Browser (Auto-navigates to com.garena.game.kgvn when Shizuku/ADB connects)
+            // Live LQ Directory Browser + Quick Path Shortcut Chips
             item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SurfaceCard)
-                        .border(1.dp, SurfaceBorder, RoundedCornerShape(24.dp))
+                        .background(colors.surfaceCard)
+                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -464,14 +475,14 @@ fun FixLqScreen(
                             Text(
                                 text = "Trình duyệt thư mục LQ",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = browserState.displayPath.ifBlank {
                                     "Chưa mở thư mục (${preferences.executionMethod.shortBadge})"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (browserState.displayPath.isNotBlank()) LimeVolt else TextMuted,
+                                color = if (browserState.displayPath.isNotBlank()) colors.accentText else colors.textMuted,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -490,7 +501,7 @@ fun FixLqScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Thư mục cha",
-                                    tint = TextPrimary
+                                    tint = colors.textPrimary
                                 )
                             }
                             IconButton(
@@ -502,7 +513,7 @@ fun FixLqScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.SportsEsports,
                                     contentDescription = "Về thư mục com.garena.game.kgvn",
-                                    tint = LimeVolt
+                                    tint = colors.accentText
                                 )
                             }
                             IconButton(
@@ -514,10 +525,35 @@ fun FixLqScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Tải lại thư mục",
-                                    tint = TextSecondary
+                                    tint = colors.textSecondary
                                 )
                             }
                         }
+                    }
+
+                    // Quick Shortcut Chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuickShortcutChip(
+                            label = "com.garena.game.kgvn",
+                            onClick = { onJumpToSpecificPath("") }
+                        )
+                        QuickShortcutChip(
+                            label = "files",
+                            onClick = { onJumpToSpecificPath("files") }
+                        )
+                        QuickShortcutChip(
+                            label = "Resources",
+                            onClick = { onJumpToSpecificPath("files/Resources") }
+                        )
+                        QuickShortcutChip(
+                            label = "Extra",
+                            onClick = { onJumpToSpecificPath("files/Extra") }
+                        )
                     }
 
                     when {
@@ -531,14 +567,14 @@ fun FixLqScreen(
                             ) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(22.dp),
-                                    color = LimeVolt,
+                                    color = colors.accentText,
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "Đang đọc danh sách thư mục...",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    color = colors.textSecondary
                                 )
                             }
                         }
@@ -547,7 +583,7 @@ fun FixLqScreen(
                             Text(
                                 text = browserState.errorMessage,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ErrorCoral
+                                color = colors.error
                             )
                         }
 
@@ -562,7 +598,7 @@ fun FixLqScreen(
                                         "Cấp quyền SAF để xem và chỉnh sửa trực tiếp thư mục Liên Quân."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.textSecondary
                             )
                         }
 
@@ -570,7 +606,7 @@ fun FixLqScreen(
                             Text(
                                 text = "Thư mục đang trống.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted
+                                color = colors.textMuted
                             )
                         }
 
@@ -589,10 +625,125 @@ fun FixLqScreen(
                                     Text(
                                         text = "...và ${browserState.entries.size - visibleEntries.size} mục khác",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextMuted
+                                        color = colors.textMuted
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // NEW: FIX AUTO PRO (mod.tar) + Live Bloom 0-100% Progress Card
+            item {
+                val destLabel = browserState.displayPath.ifBlank {
+                    "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.surfaceCard)
+                        .border(1.5.dp, colors.accentFill.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoFixHigh,
+                                contentDescription = null,
+                                tint = colors.accentText
+                            )
+                            Text(
+                                text = "FIX AUTO PRO",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.accentFill)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "NEW",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onAccent,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (localModTarAvailable) {
+                            "Đã phát hiện mod.tar trên máy • Sẵn sàng giải nén & nạp vào $destLabel"
+                        } else {
+                            "Gói sửa lỗi tổng hợp mod.tar (~2.33 GB từ MediaFire). Tải chạy ngầm hoặc chọn tệp có sẵn để giải nén thẳng vào $destLabel."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (localModTarAvailable) colors.success else colors.textSecondary
+                    )
+
+                    if (modTarDownloadState is DownloadState.Downloading ||
+                        modTarDownloadState is DownloadState.Resolving
+                    ) {
+                        BloomDownloadProgressCard(
+                            downloadState = modTarDownloadState,
+                            onCancel = onCancelModTarDownload
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onFixAutoProClicked,
+                            enabled = !bridgeBusy,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("fix_auto_pro_button"),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
+                            )
+                        ) {
+                            if (bridgeBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = colors.onAccent,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Đang xử lý...")
+                            } else {
+                                Text("FIX AUTO PRO", fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenModTarSheet,
+                            enabled = !bridgeBusy,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("fix_auto_pro_setup_button"),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text("mod.tar", color = colors.accentText, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -609,8 +760,8 @@ fun FixLqScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
-                            .background(SurfaceCard)
-                            .border(1.dp, LimeVolt.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.accentFill.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -621,24 +772,24 @@ fun FixLqScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Bolt,
                                 contentDescription = null,
-                                tint = LimeVolt
+                                tint = colors.accentText
                             )
                             Text(
                                 text = "Nạp nhanh gói mod đã tải",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                         }
                         Text(
                             text = featured.fileName,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = LimeVolt,
+                            color = colors.accentText,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "Giải nén qua ${preferences.executionMethod.shortBadge} vào thư mục đang mở:\n$destLabel",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                         Button(
                             onClick = { onInjectPack(featured) },
@@ -650,14 +801,14 @@ fun FixLqScreen(
                                 .testTag("fix_lq_inject_button"),
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LimeVolt,
-                                contentColor = OnLimeVolt
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
                             )
                         ) {
                             if (bridgeBusy) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = OnLimeVolt,
+                                    color = colors.onAccent,
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -676,15 +827,15 @@ fun FixLqScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SurfaceCard)
-                        .border(1.dp, SurfaceBorder, RoundedCornerShape(24.dp))
+                        .background(colors.surfaceCard)
+                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "Công cụ sửa lỗi Liên Quân",
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
 
                     FixActionTile(
@@ -726,11 +877,11 @@ fun FixLqScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Build,
                                 contentDescription = null,
-                                tint = TextPrimary,
+                                tint = colors.textPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Mở thông tin ứng dụng Liên Quân", color = TextPrimary)
+                            Text("Mở thông tin ứng dụng Liên Quân", color = colors.textPrimary)
                         }
                     }
                 }
@@ -745,14 +896,14 @@ fun FixLqScreen(
                             .clip(RoundedCornerShape(22.dp))
                             .background(
                                 if (bridgeActionResult.success) {
-                                    SuccessMint.copy(alpha = 0.12f)
+                                    colors.success.copy(alpha = 0.12f)
                                 } else {
-                                    ErrorCoral.copy(alpha = 0.12f)
+                                    colors.error.copy(alpha = 0.12f)
                                 }
                             )
                             .border(
                                 1.dp,
-                                if (bridgeActionResult.success) SuccessMint.copy(alpha = 0.4f) else ErrorCoral.copy(alpha = 0.4f),
+                                if (bridgeActionResult.success) colors.success.copy(alpha = 0.4f) else colors.error.copy(alpha = 0.4f),
                                 RoundedCornerShape(22.dp)
                             )
                             .padding(16.dp),
@@ -770,30 +921,30 @@ fun FixLqScreen(
                                 Icon(
                                     imageVector = if (bridgeActionResult.success) Icons.Rounded.Terminal else Icons.Rounded.WarningAmber,
                                     contentDescription = null,
-                                    tint = if (bridgeActionResult.success) SuccessMint else ErrorCoral
+                                    tint = if (bridgeActionResult.success) colors.success else colors.error
                                 )
                                 Text(
                                     text = "Kết quả thực thi",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary
+                                    color = colors.textPrimary
                                 )
                             }
                             TextButton(onClick = onClearResult) {
-                                Text("Ẩn", color = TextSecondary)
+                                Text("Ẩn", color = colors.textSecondary)
                             }
                         }
 
                         Text(
                             text = bridgeActionResult.summary,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
 
                         bridgeActionResult.logs.forEach { logLine ->
                             Text(
                                 text = "• $logLine",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.textSecondary
                             )
                         }
                     }
@@ -806,9 +957,9 @@ fun FixLqScreen(
     if (confirmTarget != null) {
         AlertDialog(
             onDismissRequest = { pendingConfirmClean = null },
-            containerColor = SurfaceCard,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
+            containerColor = colors.surfaceCard,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
             title = { Text("Xác nhận ${confirmTarget.first}") },
             text = {
                 Text("Thao tác này sẽ xóa các thư mục ${confirmTarget.second.joinToString(", ")} qua ${preferences.executionMethod.shortBadge}. Bạn chắc chắn muốn tiếp tục?")
@@ -821,8 +972,8 @@ fun FixLqScreen(
                         onRunCleanAction(folders, label)
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LimeVolt,
-                        contentColor = OnLimeVolt
+                        containerColor = colors.accentFill,
+                        contentColor = colors.onAccent
                     )
                 ) {
                     Text("Thực hiện", fontWeight = FontWeight.Bold)
@@ -830,7 +981,7 @@ fun FixLqScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingConfirmClean = null }) {
-                    Text("Hủy", color = TextSecondary)
+                    Text("Hủy", color = colors.textSecondary)
                 }
             }
         )
@@ -840,9 +991,9 @@ fun FixLqScreen(
     if (deleteTarget != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteEntry = null },
-            containerColor = SurfaceCard,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
+            containerColor = colors.surfaceCard,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
             title = { Text("Xóa ${if (deleteTarget.isDirectory) "thư mục" else "tệp"}?") },
             text = {
                 Text("Bạn có chắc muốn xóa \"${deleteTarget.name}\" khỏi dữ liệu game bằng ${preferences.executionMethod.shortBadge}?")
@@ -855,8 +1006,8 @@ fun FixLqScreen(
                         onDeleteBrowserEntry(target)
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ErrorCoral,
-                        contentColor = TextPrimary
+                        containerColor = colors.error,
+                        contentColor = Color.White
                     )
                 ) {
                     Text("Xóa", fontWeight = FontWeight.Bold)
@@ -864,9 +1015,58 @@ fun FixLqScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteEntry = null }) {
-                    Text("Hủy", color = TextSecondary)
+                    Text("Hủy", color = colors.textSecondary)
                 }
             }
+        )
+    }
+
+    if (showModTarSheet) {
+        val targetLabel = browserState.displayPath.ifBlank {
+            "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
+        }
+        ModTarAutoProSheet(
+            localModTarFound = localModTarAvailable,
+            downloadState = modTarDownloadState,
+            executionMethod = preferences.executionMethod,
+            targetDirLabel = targetLabel,
+            bridgeBusy = bridgeBusy,
+            onDismiss = onDismissModTarSheet,
+            onDirectDownloadResolved = onModTarDirectResolved,
+            onCancelDownload = onCancelModTarDownload,
+            onModTarFilePicked = onModTarFilePicked,
+            onApplyModTarNow = onApplyModTarNow
+        )
+    }
+}
+
+@Composable
+private fun QuickShortcutChip(
+    label: String,
+    onClick: () -> Unit
+) {
+    val colors = ProModTheme.colors
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(colors.surfaceElevated)
+            .border(1.dp, colors.surfaceBorder, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Folder,
+            contentDescription = null,
+            tint = colors.accentText,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textPrimary,
+            fontWeight = FontWeight.Medium
         )
     }
 }
@@ -878,12 +1078,13 @@ private fun BrowserEntryRow(
     onOpen: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val colors = ProModTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceElevated)
+            .background(colors.surfaceElevated)
             .clickable(enabled = entry.isDirectory && !busy, onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -892,21 +1093,21 @@ private fun BrowserEntryRow(
         Icon(
             imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
             contentDescription = null,
-            tint = if (entry.isDirectory) LimeVolt else TextSecondary,
+            tint = if (entry.isDirectory) colors.accentText else colors.textSecondary,
             modifier = Modifier.size(22.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = entry.name,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (entry.isDirectory) "Thư mục" else formatBytesCompact(entry.sizeBytes),
                 style = MaterialTheme.typography.labelSmall,
-                color = TextMuted
+                color = colors.textMuted
             )
         }
         IconButton(
@@ -917,7 +1118,7 @@ private fun BrowserEntryRow(
             Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
                 contentDescription = "Xóa ${entry.name}",
-                tint = ErrorCoral,
+                tint = colors.error,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -941,12 +1142,13 @@ private fun FixActionTile(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val colors = ProModTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(18.dp))
-            .background(SurfaceElevated)
+            .background(colors.surfaceElevated)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(14.dp)
             .testTag(testTag),
@@ -957,13 +1159,13 @@ private fun FixActionTile(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(LimeVolt.copy(alpha = 0.14f)),
+                .background(colors.accentFill.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = LimeVolt,
+                tint = colors.accentText,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -971,12 +1173,12 @@ private fun FixActionTile(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
+                color = colors.textPrimary
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = colors.textSecondary
             )
         }
     }

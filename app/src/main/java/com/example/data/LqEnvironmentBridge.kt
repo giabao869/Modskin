@@ -161,6 +161,160 @@ class LqEnvironmentBridge(private val appContext: Context) {
         return null
     }
 
+    fun findLocalModTar(savedModTarUri: String?): Uri? {
+        if (!savedModTarUri.isNullOrBlank()) {
+            val parsed = Uri.parse(savedModTarUri)
+            val readable = runCatching {
+                if (parsed.scheme == "file") {
+                    File(requireNotNull(parsed.path)).exists()
+                } else {
+                    appContext.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { true } ?: false
+                }
+            }.getOrDefault(false)
+            if (readable) return parsed
+        }
+
+        val candidates = listOf(
+            File("/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/ProModSkin/$MOD_TAR_FILENAME"),
+            File("/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/$MOD_TAR_FILENAME"),
+            File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "ProModSkin/$MOD_TAR_FILENAME")
+        )
+        for (file in candidates) {
+            if (file.exists() && file.length() > 0L) {
+                return Uri.fromFile(file)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME)
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
+            val args = arrayOf(MOD_TAR_FILENAME)
+            appContext.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${MediaStore.Downloads.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(0)
+                    return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
+                }
+            }
+        }
+        return null
+    }
+
+    fun resolveDirectPathForShell(uri: Uri): String? {
+        if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+            val f = File(uri.path!!)
+            if (f.exists()) return f.absolutePath
+        }
+        if (uri.authority == "com.android.externalstorage.documents") {
+            val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            if (docId != null && docId.startsWith("primary:")) {
+                return "/storage/emulated/0/" + docId.removePrefix("primary:")
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                appContext.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.MediaColumns.DATA),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                        if (idx >= 0) {
+                            val p = cursor.getString(idx)
+                            if (!p.isNullOrBlank()) return p
+                        }
+                    }
+                }
+            }
+        }
+        val proModCopy = File("/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/ProModSkin/$MOD_TAR_FILENAME")
+        if (proModCopy.exists()) return proModCopy.absolutePath
+        val downloadsCopy = File("/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/$MOD_TAR_FILENAME")
+        if (downloadsCopy.exists()) return downloadsCopy.absolutePath
+        return null
+    }
+
+    suspend fun extractTarIntoSafTree(
+        tarUri: Uri,
+        treeUriString: String,
+        targetDocUriString: String? = null
+    ): BridgeActionResult = withContext(Dispatchers.IO) {
+        val logs = mutableListOf<String>()
+        try {
+            val treeUri = Uri.parse(treeUriString)
+            val baseDocUri = if (targetDocUriString.isNullOrBlank()) {
+                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+            } else {
+                Uri.parse(targetDocUriString)
+            }
+            val baseFolderName = describeSafUri(baseDocUri.toString()).substringAfterLast('/')
+
+            val inputStream: InputStream = when (tarUri.scheme) {
+                "file" -> FileInputStream(File(requireNotNull(tarUri.path)))
+                else -> appContext.contentResolver.openInputStream(tarUri)
+                    ?: throw IllegalStateException("Không thể mở tệp mod.tar.")
+            }
+
+            var fileCount = 0
+            val folderCache = mutableMapOf<String, Uri>("" to baseDocUri)
+
+            inputStream.use { rawIn ->
+                TarStreamExtractor.iterateTarEntries(rawIn) { rawPath, isDir, _, entryStream ->
+                    val normalized = TarStreamExtractor.normalizeTargetRelativePath(rawPath, baseFolderName)
+                    if (normalized.isEmpty()) return@iterateTarEntries
+                    if (isDir) {
+                        ensureSafDirectory(treeUri, normalized, folderCache)
+                    } else if (entryStream != null) {
+                        val lastSlash = normalized.lastIndexOf('/')
+                        val parentRel = if (lastSlash >= 0) normalized.substring(0, lastSlash) else ""
+                        val fileName = if (lastSlash >= 0) normalized.substring(lastSlash + 1) else normalized
+                        val parentUri = ensureSafDirectory(treeUri, parentRel, folderCache)
+                        val existingChild = findChildDocUri(treeUri, parentUri, fileName)
+                        val targetFileUri = existingChild ?: DocumentsContract.createDocument(
+                            appContext.contentResolver,
+                            parentUri,
+                            "application/octet-stream",
+                            fileName
+                        ) ?: throw IllegalStateException("Không thể tạo tệp $fileName qua SAF.")
+
+                        appContext.contentResolver.openOutputStream(targetFileUri, "wt")?.use { out ->
+                            entryStream.copyTo(out)
+                        }
+                        fileCount++
+                        if (logs.size < 10) {
+                            logs.add("Nạp: $normalized")
+                        }
+                    }
+                }
+            }
+
+            BridgeActionResult(
+                success = fileCount > 0,
+                summary = if (fileCount > 0) {
+                    "FIX AUTO PRO (SAF) đã giải nén & nạp $fileCount tệp từ mod.tar vào ${describeSafUri(baseDocUri.toString())}."
+                } else {
+                    "Tệp mod.tar không chứa dữ liệu hợp lệ."
+                },
+                logs = logs
+            )
+        } catch (e: Exception) {
+            BridgeActionResult(
+                success = false,
+                summary = e.localizedMessage ?: "Giải nén mod.tar qua SAF thất bại.",
+                logs = logs + "Lỗi: ${e.message}"
+            )
+        }
+    }
+
     /**
      * Stages a ZIP from MediaStore/SAF/file URI into app externalCacheDir so Shizuku / ADB shell
      * (UID 2000) can read the physical file path reliably regardless of Scoped Storage restrictions.
@@ -480,5 +634,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
     companion object {
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val DEFAULT_LQ_PACKAGE = "com.garena.game.kgvn"
+        const val MOD_TAR_FILENAME = "mod.tar"
+        const val MOD_TAR_MEDIAFIRE_URL = "https://www.mediafire.com/file/pmf7krtx24d5kay/mod.tar/file"
     }
 }

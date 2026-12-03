@@ -1,14 +1,25 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Scaffold
@@ -27,6 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -39,27 +52,29 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
 import com.example.data.AdbWifiClient
+import com.example.data.DownloadCoordinator
 import com.example.data.DownloadState
 import com.example.data.FirestoreSyncRepository
+import com.example.data.LocalAppPreferences
 import com.example.data.LqEnvironmentBridge
 import com.example.data.MainTab
-import com.example.data.MediaFireDownloader
+import com.example.data.ModCategoryKey
 import com.example.data.SavedModEntity
 import com.example.data.SettingsDataStore
+import com.example.data.SkinPackItem
 import com.example.shizuku.ShizukuBridgeManager
 import com.example.ui.AppCoreViewModel
 import com.example.ui.CloudSyncViewModel
 import com.example.ui.CloudUiState
 import com.example.ui.components.DownloadConfirmBottomSheet
+import com.example.ui.components.FloatingBackgroundDownloadBanner
 import com.example.ui.components.FloatingPillBottomBar
 import com.example.ui.screens.FixLqScreen
 import com.example.ui.screens.ModSkinScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UpdateScreen
-import com.example.ui.theme.AuroraPurple
-import com.example.ui.theme.NightCanvas
-import com.example.ui.theme.NightCanvasDeep
 import com.example.ui.theme.ProModSkinTheme
+import com.example.ui.theme.ProModTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -70,9 +85,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ProModSkinTheme {
-                ProModSkinApp()
-            }
+            ProModSkinApp()
         }
     }
 }
@@ -89,7 +102,8 @@ private fun ProModSkinApp() {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val appCtx = app.applicationContext
                 AppCoreViewModel(
-                    downloader = MediaFireDownloader(appCtx),
+                    appContext = appCtx,
+                    downloader = DownloadCoordinator.getDownloader(appCtx),
                     settingsDataStore = SettingsDataStore(appCtx),
                     bridge = LqEnvironmentBridge(appCtx),
                     shizukuManager = ShizukuBridgeManager(appCtx),
@@ -98,6 +112,8 @@ private fun ProModSkinApp() {
             }
         }
     )
+
+    val localPrefs by coreViewModel.localPreferences.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, coreViewModel) {
@@ -123,41 +139,45 @@ private fun ProModSkinApp() {
         )
     }
 
-    val user = currentUser
-    if (user == null) {
-        ProModMainScaffold(
-            coreViewModel = coreViewModel,
-            currentUser = null,
-            savedMods = emptyList(),
-            cloudViewModel = null
-        )
-    } else {
-        key(user.uid) {
-            val cloudViewModel: CloudSyncViewModel = viewModel(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY])
-                        val databaseId = app.getString(R.string.firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(databaseId)
-                        CloudSyncViewModel(
-                            repository = FirestoreSyncRepository(db, auth),
-                            currentUserId = user.uid
-                        )
-                    }
-                }
-            )
-            val modsUiState by cloudViewModel.savedModsState.collectAsStateWithLifecycle()
-            val savedMods: List<SavedModEntity> = when (val state = modsUiState) {
-                is CloudUiState.Success -> state.data
-                else -> emptyList()
-            }
+    ProModSkinTheme(darkTheme = localPrefs.isDarkTheme) {
+        val user = currentUser
+        if (user == null) {
             ProModMainScaffold(
                 coreViewModel = coreViewModel,
-                currentUser = user,
-                savedMods = savedMods,
-                cloudViewModel = cloudViewModel
+                localPrefs = localPrefs,
+                currentUser = null,
+                savedMods = emptyList(),
+                cloudViewModel = null
             )
+        } else {
+            key(user.uid) {
+                val cloudViewModel: CloudSyncViewModel = viewModel(
+                    key = user.uid,
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY])
+                            val databaseId = app.getString(R.string.firestore_database_id)
+                            val db = FirebaseFirestore.getInstance(databaseId)
+                            CloudSyncViewModel(
+                                repository = FirestoreSyncRepository(db, auth),
+                                currentUserId = user.uid
+                            )
+                        }
+                    }
+                )
+                val modsUiState by cloudViewModel.savedModsState.collectAsStateWithLifecycle()
+                val savedMods: List<SavedModEntity> = when (val state = modsUiState) {
+                    is CloudUiState.Success -> state.data
+                    else -> emptyList()
+                }
+                ProModMainScaffold(
+                    coreViewModel = coreViewModel,
+                    localPrefs = localPrefs,
+                    currentUser = user,
+                    savedMods = savedMods,
+                    cloudViewModel = cloudViewModel
+                )
+            }
         }
     }
 }
@@ -165,16 +185,18 @@ private fun ProModSkinApp() {
 @Composable
 private fun ProModMainScaffold(
     coreViewModel: AppCoreViewModel,
+    localPrefs: LocalAppPreferences,
     currentUser: FirebaseUser?,
     savedMods: List<SavedModEntity>,
     cloudViewModel: CloudSyncViewModel?
 ) {
+    val context = LocalContext.current
+    val colors = ProModTheme.colors
     val selectedTab by coreViewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedFilter by coreViewModel.selectedFilter.collectAsStateWithLifecycle()
     val openedCategory by coreViewModel.openedCategory.collectAsStateWithLifecycle()
     val pendingPack by coreViewModel.pendingDownloadPack.collectAsStateWithLifecycle()
     val downloadStates by coreViewModel.downloadStates.collectAsStateWithLifecycle()
-    val localPrefs by coreViewModel.localPreferences.collectAsStateWithLifecycle()
     val statusBanner by coreViewModel.statusBanner.collectAsStateWithLifecycle()
     val gameStatus by coreViewModel.gameStatus.collectAsStateWithLifecycle()
     val shizukuStatus by coreViewModel.shizukuStatus.collectAsStateWithLifecycle()
@@ -184,8 +206,28 @@ private fun ProModMainScaffold(
     val browserState by coreViewModel.browserState.collectAsStateWithLifecycle()
     val bridgeBusy by coreViewModel.bridgeBusy.collectAsStateWithLifecycle()
     val bridgeActionResult by coreViewModel.bridgeActionResult.collectAsStateWithLifecycle()
+    val showModTarSheet by coreViewModel.showModTarSheet.collectAsStateWithLifecycle()
+    val localModTarAvailable by coreViewModel.localModTarAvailable.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Download still proceeds in background even if user declines notifications
+    }
+
+    val ensureNotificationPermissionIfNeeded = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     LaunchedEffect(statusBanner) {
         val msg = statusBanner
@@ -195,12 +237,35 @@ private fun ProModMainScaffold(
         }
     }
 
+    LaunchedEffect(cloudViewModel, savedMods) {
+        coreViewModel.completedPackEvents.collect { completedPackId ->
+            if (savedMods.any { it.id == completedPackId }) {
+                cloudViewModel?.markModDownloaded(completedPackId)
+            }
+        }
+    }
+
+    val activeDownloadEntry = remember(downloadStates) {
+        downloadStates.values.firstOrNull {
+            it is DownloadState.Downloading || it is DownloadState.Resolving
+        }
+    }
+
+    val downloadedCount = remember(localPrefs.downloadedPackIds, downloadStates) {
+        val sessionDone = downloadStates.values.filterIsInstance<DownloadState.Completed>().map { it.packId }.toSet()
+        (localPrefs.downloadedPackIds + sessionDone).size
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    colors = listOf(AuroraPurple.copy(alpha = 0.72f), NightCanvas, NightCanvasDeep),
+                    colors = listOf(
+                        colors.canvasStart.copy(alpha = if (colors.isDark) 0.72f else 0.9f),
+                        colors.canvasMid,
+                        colors.canvasEnd
+                    ),
                     center = Offset(120f, 120f),
                     radius = 1200f
                 )
@@ -270,6 +335,10 @@ private fun ProModMainScaffold(
                             bridgeBusy = bridgeBusy,
                             bridgeActionResult = bridgeActionResult,
                             builtInPacks = coreViewModel.builtInPacks,
+                            localModTarAvailable = localModTarAvailable,
+                            modTarDownloadState = downloadStates[AppCoreViewModel.MOD_TAR_PACK_ID]
+                                ?: DownloadState.Idle,
+                            showModTarSheet = showModTarSheet,
                             bridge = coreViewModel.bridge,
                             onRefreshStatus = coreViewModel::refreshEnvironmentStatuses,
                             onConnectShizuku = {
@@ -284,11 +353,24 @@ private fun ProModMainScaffold(
                             },
                             onSafTreeSelected = coreViewModel::saveSafTreeUri,
                             onJumpToGameDir = coreViewModel::jumpToLqGameDirectory,
+                            onJumpToSpecificPath = coreViewModel::jumpToSpecificPath,
                             onOpenBrowserEntry = coreViewModel::openBrowserEntry,
                             onNavigateUpDir = coreViewModel::navigateUpDirectory,
                             onRefreshDir = coreViewModel::refreshCurrentDirectory,
                             onDeleteBrowserEntry = coreViewModel::deleteBrowserEntry,
                             onInjectPack = coreViewModel::injectPackIntoLq,
+                            onFixAutoProClicked = coreViewModel::onFixAutoProClicked,
+                            onOpenModTarSheet = coreViewModel::openModTarSheet,
+                            onDismissModTarSheet = coreViewModel::dismissModTarSheet,
+                            onModTarDirectResolved = { url, cookie, ua ->
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.startModTarDownloadFromWebView(url, cookie, ua)
+                            },
+                            onCancelModTarDownload = {
+                                coreViewModel.cancelDownload(AppCoreViewModel.MOD_TAR_PACK_ID)
+                            },
+                            onModTarFilePicked = coreViewModel::onModTarFilePicked,
+                            onApplyModTarNow = coreViewModel::applyModTarToLq,
                             onRunCleanAction = coreViewModel::runFixCleanAction,
                             onOpenExecutionSettings = {
                                 coreViewModel.selectTab(MainTab.SETTINGS)
@@ -304,6 +386,7 @@ private fun ProModMainScaffold(
                         MainTab.SETTINGS -> SettingsScreen(
                             currentUser = currentUser,
                             preferences = localPrefs,
+                            downloadedPackCount = downloadedCount,
                             gameStatus = gameStatus,
                             shizukuStatus = shizukuStatus,
                             shizukuConnectionState = shizukuConnectionState,
@@ -322,6 +405,8 @@ private fun ProModMainScaffold(
                                 )
                             },
                             onSafTreeSelected = coreViewModel::saveSafTreeUri,
+                            onToggleDarkTheme = coreViewModel::setDarkTheme,
+                            onSaveProfile = coreViewModel::saveCustomProfile,
                             onToggleNotify = { enabled ->
                                 coreViewModel.setNotifyOnComplete(enabled)
                                 cloudViewModel?.syncSettings(enabled, localPrefs.autoResolveDirectLink)
@@ -333,6 +418,59 @@ private fun ProModMainScaffold(
                         )
                     }
                 }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = activeDownloadEntry != null,
+            enter = slideInVertically { it / 2 } + fadeIn(),
+            exit = slideOutVertically { it / 2 } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 92.dp)
+        ) {
+            val active = activeDownloadEntry
+            if (active != null) {
+                val activePackId = when (active) {
+                    is DownloadState.Downloading -> active.packId
+                    is DownloadState.Resolving -> active.packId
+                    else -> ""
+                }
+                FloatingBackgroundDownloadBanner(
+                    downloadState = active,
+                    onTapBanner = {
+                        if (activePackId == AppCoreViewModel.MOD_TAR_PACK_ID) {
+                            coreViewModel.selectTab(MainTab.FIX_LQ)
+                            coreViewModel.openModTarSheet()
+                        } else {
+                            val foundPack = coreViewModel.builtInPacks.firstOrNull { it.id == activePackId }
+                                ?: savedMods.firstOrNull { it.id == activePackId }?.let { entity ->
+                                    SkinPackItem(
+                                        id = entity.id,
+                                        title = entity.title,
+                                        heroName = entity.note ?: "Tệp mod cá nhân",
+                                        category = ModCategoryKey.fromRaw(entity.category),
+                                        downloadUrl = entity.downloadUrl,
+                                        displayUrl = entity.downloadUrl,
+                                        fileName = entity.fileName,
+                                        versionTag = "Đã đồng bộ",
+                                        description = entity.note ?: "",
+                                        isUserCustom = true,
+                                        downloaded = entity.downloaded
+                                    )
+                                }
+                            if (foundPack != null) {
+                                coreViewModel.requestDownloadConfirmation(foundPack)
+                            }
+                        }
+                    },
+                    onCancel = {
+                        if (activePackId.isNotEmpty()) {
+                            coreViewModel.cancelDownload(activePackId)
+                        }
+                    }
+                )
             }
         }
 
@@ -355,11 +493,11 @@ private fun ProModMainScaffold(
                 downloadState = packState,
                 onDismiss = coreViewModel::dismissDownloadConfirmation,
                 onConfirmDownload = {
-                    coreViewModel.startConfirmedDownload { downloadedPack ->
-                        if (downloadedPack.isUserCustom) {
-                            cloudViewModel?.markModDownloaded(downloadedPack.id)
-                        }
-                    }
+                    ensureNotificationPermissionIfNeeded()
+                    coreViewModel.startConfirmedDownload()
+                },
+                onCancelDownload = {
+                    coreViewModel.cancelDownload(packToConfirm.id)
                 }
             )
         }

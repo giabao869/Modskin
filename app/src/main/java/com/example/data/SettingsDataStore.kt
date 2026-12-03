@@ -13,16 +13,21 @@ import kotlinx.coroutines.flow.map
 private val Context.appDataStore by preferencesDataStore(name = "pro_mod_skin_prefs")
 
 data class LocalAppPreferences(
+    val isDarkTheme: Boolean = true,
     val notifyOnComplete: Boolean = true,
     val autoResolveDirectLink: Boolean = true,
     val downloadedPackIds: Set<String> = emptySet(),
     val executionMethod: ExecutionMethod = ExecutionMethod.STANDARD_SAF,
     val adbHost: String = "127.0.0.1",
     val adbPort: Int = 5555,
-    val safTreeUri: String? = null
+    val safTreeUri: String? = null,
+    val modTarUri: String? = null,
+    val customDisplayName: String = "",
+    val customBio: String = ""
 )
 
 class SettingsDataStore(private val context: Context) {
+    private val darkThemeKey = booleanPreferencesKey("is_dark_theme")
     private val notifyKey = booleanPreferencesKey("notify_on_complete")
     private val autoResolveKey = booleanPreferencesKey("auto_resolve_direct_link")
     private val downloadedIdsKey = stringSetPreferencesKey("downloaded_pack_ids")
@@ -30,17 +35,28 @@ class SettingsDataStore(private val context: Context) {
     private val adbHostKey = stringPreferencesKey("adb_host")
     private val adbPortKey = intPreferencesKey("adb_port")
     private val safTreeUriKey = stringPreferencesKey("saf_tree_uri")
+    private val modTarUriKey = stringPreferencesKey("mod_tar_uri")
+    private val customDisplayNameKey = stringPreferencesKey("custom_display_name")
+    private val customBioKey = stringPreferencesKey("custom_bio")
 
     val preferencesFlow: Flow<LocalAppPreferences> = context.appDataStore.data.map { prefs ->
         LocalAppPreferences(
+            isDarkTheme = prefs[darkThemeKey] ?: true,
             notifyOnComplete = prefs[notifyKey] ?: true,
             autoResolveDirectLink = prefs[autoResolveKey] ?: true,
             downloadedPackIds = prefs[downloadedIdsKey] ?: emptySet(),
             executionMethod = ExecutionMethod.fromRaw(prefs[executionMethodKey]),
             adbHost = prefs[adbHostKey] ?: "127.0.0.1",
             adbPort = prefs[adbPortKey] ?: 5555,
-            safTreeUri = prefs[safTreeUriKey]
+            safTreeUri = prefs[safTreeUriKey],
+            modTarUri = prefs[modTarUriKey],
+            customDisplayName = prefs[customDisplayNameKey] ?: "",
+            customBio = prefs[customBioKey] ?: ""
         )
+    }
+
+    suspend fun setDarkTheme(enabled: Boolean) {
+        context.appDataStore.edit { it[darkThemeKey] = enabled }
     }
 
     suspend fun setNotifyOnComplete(enabled: Boolean) {
@@ -76,6 +92,23 @@ class SettingsDataStore(private val context: Context) {
             } else {
                 it[safTreeUriKey] = uriString
             }
+        }
+    }
+
+    suspend fun setModTarUri(uriString: String?) {
+        context.appDataStore.edit {
+            if (uriString.isNullOrBlank()) {
+                it.remove(modTarUriKey)
+            } else {
+                it[modTarUriKey] = uriString
+            }
+        }
+    }
+
+    suspend fun setCustomProfile(displayName: String, bio: String) {
+        context.appDataStore.edit {
+            it[customDisplayNameKey] = displayName.trim().take(40)
+            it[customBioKey] = bio.trim().take(120)
         }
     }
 }

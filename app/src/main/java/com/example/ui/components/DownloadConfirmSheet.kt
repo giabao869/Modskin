@@ -26,10 +26,8 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -56,16 +54,7 @@ import com.example.R
 import com.example.data.DownloadState
 import com.example.data.ModCategoryKey
 import com.example.data.SkinPackItem
-import com.example.ui.theme.ErrorCoral
-import com.example.ui.theme.LimeVolt
-import com.example.ui.theme.OnLimeVolt
-import com.example.ui.theme.SuccessMint
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ProModTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,16 +62,18 @@ fun DownloadConfirmBottomSheet(
     pack: SkinPackItem,
     downloadState: DownloadState,
     onDismiss: () -> Unit,
-    onConfirmDownload: () -> Unit
+    onConfirmDownload: () -> Unit,
+    onCancelDownload: () -> Unit
 ) {
+    val colors = ProModTheme.colors
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = SurfaceCard,
-        contentColor = TextPrimary,
+        containerColor = colors.surfaceCard,
+        contentColor = colors.textPrimary,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -101,13 +92,13 @@ fun DownloadConfirmBottomSheet(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(LimeVolt.copy(alpha = 0.16f)),
+                        .background(colors.accentFill.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.FolderZip,
                         contentDescription = null,
-                        tint = LimeVolt,
+                        tint = colors.accentText,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -115,12 +106,12 @@ fun DownloadConfirmBottomSheet(
                     Text(
                         text = stringResource(R.string.confirm_download_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "${pack.category.title} • ${pack.versionTag}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
                 }
             }
@@ -129,99 +120,42 @@ fun DownloadConfirmBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(SurfaceElevated)
-                    .border(1.dp, SurfaceBorder, RoundedCornerShape(18.dp))
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.surfaceBorder, RoundedCornerShape(18.dp))
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = pack.fileName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = pack.heroName,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = LimeVolt
+                    color = colors.accentText
                 )
                 Text(
                     text = "Nguồn: ${pack.displayUrl}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = colors.textMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Lưu tại: Downloads/ProModSkin/",
+                    text = "Lưu tại: Downloads/ProModSkin/ (Hỗ trợ tải chạy ngầm)",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
             }
 
             when (downloadState) {
-                is DownloadState.Resolving -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = LimeVolt,
-                            strokeWidth = 2.5.dp
-                        )
-                        Text(
-                            text = "Đang lấy liên kết tải trực tiếp từ MediaFire...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-                }
-
-                is DownloadState.Downloading -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val percentLabel = if (downloadState.progressPercent >= 0) {
-                            "${downloadState.progressPercent}%"
-                        } else {
-                            "Đang tải..."
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Đang tải tệp về máy",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = "$percentLabel • ${formatBytes(downloadState.downloadedBytes)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LimeVolt
-                            )
-                        }
-                        if (downloadState.progressPercent >= 0) {
-                            LinearProgressIndicator(
-                                progress = { downloadState.progressPercent / 100f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(50)),
-                                color = LimeVolt,
-                                trackColor = SurfaceBorder
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(50)),
-                                color = LimeVolt,
-                                trackColor = SurfaceBorder
-                            )
-                        }
-                    }
+                is DownloadState.Resolving, is DownloadState.Downloading -> {
+                    BloomDownloadProgressCard(
+                        downloadState = downloadState,
+                        onCancel = onCancelDownload
+                    )
                 }
 
                 is DownloadState.Completed -> {
@@ -229,7 +163,7 @@ fun DownloadConfirmBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(SuccessMint.copy(alpha = 0.14f))
+                            .background(colors.success.copy(alpha = 0.14f))
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -237,18 +171,18 @@ fun DownloadConfirmBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = SuccessMint
+                            tint = colors.success
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Tải xuống hoàn tất!",
+                                text = "Tải xuống hoàn tất 100%!",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SuccessMint
+                                color = colors.success
                             )
                             Text(
                                 text = downloadState.savedPathLabel,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = colors.textSecondary
                             )
                         }
                     }
@@ -259,7 +193,7 @@ fun DownloadConfirmBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(ErrorCoral.copy(alpha = 0.14f))
+                            .background(colors.error.copy(alpha = 0.14f))
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -270,18 +204,18 @@ fun DownloadConfirmBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = ErrorCoral
+                                tint = colors.error
                             )
                             Text(
                                 text = "Không thể tải trực tiếp trong app",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = ErrorCoral
+                                color = colors.error
                             )
                         }
                         Text(
                             text = downloadState.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -303,8 +237,14 @@ fun DownloadConfirmBottomSheet(
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = if (downloadState is DownloadState.Completed) "Đóng" else stringResource(R.string.cancel),
-                        color = TextPrimary
+                        text = if (downloadState is DownloadState.Completed ||
+                            downloadState is DownloadState.Downloading
+                        ) {
+                            "Thu nhỏ"
+                        } else {
+                            stringResource(R.string.cancel)
+                        },
+                        color = colors.textPrimary
                     )
                 }
 
@@ -322,8 +262,8 @@ fun DownloadConfirmBottomSheet(
                                 .testTag("download_browser_fallback_button"),
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LimeVolt,
-                                contentColor = OnLimeVolt
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
                             )
                         ) {
                             Icon(
@@ -341,19 +281,18 @@ fun DownloadConfirmBottomSheet(
 
                     is DownloadState.Resolving, is DownloadState.Downloading -> {
                         Button(
-                            onClick = {},
-                            enabled = false,
+                            onClick = onDismiss,
                             modifier = Modifier
                                 .weight(1.3f)
                                 .minimumInteractiveComponentSize()
                                 .height(50.dp),
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LimeVolt,
-                                contentColor = OnLimeVolt
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
                             )
                         ) {
-                            Text("Đang tải...")
+                            Text("Ẩn (Chạy ngầm)", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -367,8 +306,8 @@ fun DownloadConfirmBottomSheet(
                                 .testTag("confirm_download_button"),
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LimeVolt,
-                                contentColor = OnLimeVolt
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
                             )
                         ) {
                             Icon(
@@ -399,6 +338,7 @@ fun AddCustomModDialog(
     onDismiss: () -> Unit,
     onSave: (title: String, fileName: String, downloadUrl: String, note: String?) -> Unit
 ) {
+    val colors = ProModTheme.colors
     var title by remember { mutableStateOf("") }
     var fileName by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
@@ -407,9 +347,9 @@ fun AddCustomModDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceCard,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
+        containerColor = colors.surfaceCard,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
         title = {
             Text(
                 text = "Thêm gói mod (${initialCategory.title})",
@@ -450,7 +390,7 @@ fun AddCustomModDialog(
                 if (errorText != null) {
                     Text(
                         text = errorText!!,
-                        color = ErrorCoral,
+                        color = colors.error,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -471,8 +411,8 @@ fun AddCustomModDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = LimeVolt,
-                    contentColor = OnLimeVolt
+                    containerColor = colors.accentFill,
+                    contentColor = colors.onAccent
                 )
             ) {
                 Text("Lưu gói mod", fontWeight = FontWeight.Bold)
@@ -480,15 +420,8 @@ fun AddCustomModDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Hủy", color = TextSecondary)
+                Text("Hủy", color = colors.textSecondary)
             }
         }
     )
-}
-
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 KB"
-    val kb = bytes / 1024.0
-    val mb = kb / 1024.0
-    return if (mb >= 1.0) String.format("%.2f MB", mb) else String.format("%.0f KB", kb)
 }

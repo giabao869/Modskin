@@ -214,9 +214,21 @@ object BuiltInModCatalog {
 
     val changelogEntries: List<UpdateChangelogEntry> = listOf(
         UpdateChangelogEntry(
-            version = "v1.2.0",
+            version = "v1.3.0",
             date = "03/12/2026",
             badge = "Mới nhất",
+            title = "Tải chạy ngầm, Bloom 0–100%, Giao diện Đen/Sáng & Hồ sơ",
+            highlights = listOf(
+                "Hỗ trợ tải chạy ngầm bằng dịch vụ nền (Foreground Service): theo dõi tiến độ trên thanh thông báo và thẻ thu gọn nổi ngay cả khi chuyển tab hoặc thu nhỏ ứng dụng.",
+                "Nâng cấp hiệu ứng tải 0–100% dạng vòng & thanh tiến trình phát sáng Bloom kèm tốc độ tải trực tiếp (MB/s).",
+                "Thêm nút chuyển nhanh Giao diện Tối (Đen) / Sáng trong mục Cài đặt với bộ màu đồng bộ toàn ứng dụng.",
+                "Bổ sung thẻ thương hiệu chấm lưới, chỉnh sửa hồ sơ (Tên hiển thị & Tiểu sử), và các phím tắt thư mục nhanh trong tab Fix LQ."
+            )
+        ),
+        UpdateChangelogEntry(
+            version = "v1.2.0",
+            date = "03/12/2026",
+            badge = "Trước đó",
             title = "Hoàn thiện Shizuku UserService, ADB WiFi & Tự mở thư mục LQ",
             highlights = listOf(
                 "Tích hợp Shizuku SDK thật với AIDL UserService: tự động chuyển thẳng tới /storage/emulated/0/Android/data/com.garena.game.kgvn ngay khi kết nối.",

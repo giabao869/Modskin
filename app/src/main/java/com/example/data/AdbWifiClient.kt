@@ -169,6 +169,47 @@ class AdbWifiClient(private val appContext: Context) {
         }
     }
 
+    suspend fun extractTar(
+        host: String,
+        port: Int,
+        tarFilePath: String,
+        destDirPath: String
+    ): BridgeActionResult = withContext(Dispatchers.IO) {
+        try {
+            openSession(host, port).use { session ->
+                val cmd =
+                    "T=${shQuote(tarFilePath)}; D=${shQuote(destDirPath)}; " +
+                        "if [ ! -f \"\$T\" ]; then echo 'ERR_NO_TAR'; exit 1; fi; " +
+                        "mkdir -p \"\$D\" || { echo 'ERR_MKDIR'; exit 2; }; " +
+                        "if command -v tar >/dev/null 2>&1; then " +
+                        "tar -xf \"\$T\" -C \"\$D\" && echo 'OK_UNTAR'; " +
+                        "else toybox tar -xf \"\$T\" -C \"\$D\" && echo 'OK_UNTAR'; fi"
+                val output = session.runShell(cmd)
+                val ok = output.contains("OK_UNTAR")
+                val lines = output.lines().filter { it.isNotBlank() }.takeLast(8)
+                if (ok) {
+                    BridgeActionResult(
+                        success = true,
+                        summary = "FIX AUTO PRO (ADB WiFi) đã giải nén mod.tar trực tiếp vào $destDirPath.",
+                        logs = listOf("Nguồn TAR: $tarFilePath", "Đích: $destDirPath") + lines
+                    )
+                } else {
+                    BridgeActionResult(
+                        success = false,
+                        summary = "ADB WiFi chưa giải nén được mod.tar vào $destDirPath.",
+                        logs = lines.ifEmpty { listOf("Kiểm tra kết nối ADB hoặc đường dẫn mod.tar.") }
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            BridgeActionResult(
+                success = false,
+                summary = t.localizedMessage ?: "Lỗi thực thi ADB WiFi với mod.tar.",
+                logs = emptyList()
+            )
+        }
+    }
+
     suspend fun deletePath(host: String, port: Int, targetPath: String): BridgeActionResult =
         withContext(Dispatchers.IO) {
             val normalized = targetPath.trimEnd('/')

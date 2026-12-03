@@ -51,13 +51,15 @@ fun CircularArrowBadge(
 
 @Composable
 fun HeroMosaicBackground(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tileColor: Color = Color.White,
+    fadeColor: Color = Color(0xFF25263B)
 ) {
     Canvas(modifier = modifier) {
         val tileSize = 18.dp.toPx()
         val gap = 6.dp.toPx()
         val step = tileSize + gap
-        val startX = size.width * 0.48f
+        val startX = size.width * 0.42f
         val cols = ((size.width - startX) / step).toInt().coerceAtLeast(1)
         val rows = (size.height / step).toInt().coerceAtLeast(1)
         val radius = 4.dp.toPx()
@@ -69,7 +71,7 @@ fun HeroMosaicBackground(
                 val horizontalFactor = (c.toFloat() / cols.coerceAtLeast(1)).coerceIn(0f, 1f)
                 val alpha = 0.04f + horizontalFactor * 0.09f
                 drawRoundRect(
-                    color = Color.White.copy(alpha = alpha),
+                    color = tileColor.copy(alpha = alpha),
                     topLeft = Offset(x, y),
                     size = Size(tileSize, tileSize),
                     cornerRadius = CornerRadius(radius, radius)
@@ -78,7 +80,7 @@ fun HeroMosaicBackground(
         }
         drawRect(
             brush = Brush.horizontalGradient(
-                colors = listOf(Color(0xFF25263B), Color.Transparent),
+                colors = listOf(fadeColor, Color.Transparent),
                 startX = startX - 16.dp.toPx(),
                 endX = startX + 36.dp.toPx()
             )

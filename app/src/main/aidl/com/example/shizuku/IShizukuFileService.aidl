@@ -1,5 +1,7 @@
 package com.example.shizuku;
 
+import android.os.ParcelFileDescriptor;
+
 interface IShizukuFileService {
     void destroy() = 16777114;
 
@@ -9,4 +11,6 @@ interface IShizukuFileService {
     int extractZipToDir(String zipFilePath, String destDirPath) = 4;
     int deleteMatchingSubdirs(String baseDirPath, in String[] names) = 5;
     boolean deletePath(String targetPath) = 6;
+    int extractTarFromPath(String tarFilePath, String destDirPath) = 7;
+    int extractTarFromFd(in ParcelFileDescriptor pfd, String destDirPath) = 8;
 }

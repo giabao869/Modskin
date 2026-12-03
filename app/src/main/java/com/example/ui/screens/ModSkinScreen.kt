@@ -67,16 +67,7 @@ import com.example.data.SkinPackItem
 import com.example.ui.components.AddCustomModDialog
 import com.example.ui.components.CategoryLineArtwork
 import com.example.ui.components.HeroMosaicBackground
-import com.example.ui.theme.ErrorCoral
-import com.example.ui.theme.LimeVolt
-import com.example.ui.theme.OnLimeVolt
-import com.example.ui.theme.SuccessMint
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ProModTheme
 
 @Composable
 fun ModSkinScreen(
@@ -149,6 +140,7 @@ private fun ModSkinOverviewGrid(
     onQuickOpenFeaturedPack: (SkinPackItem) -> Unit,
     onOpenExecutionSettings: () -> Unit
 ) {
+    val colors = ProModTheme.colors
     val visibleCategories = remember(selectedFilter) {
         when (selectedFilter) {
             ModCategoryFilter.ALL -> ModCategoryKey.entries
@@ -175,11 +167,10 @@ private fun ModSkinOverviewGrid(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 116.dp
+                bottom = 124.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Original Pro Mod Skin Header + Active Execution Method Badge
             item {
                 Row(
                     modifier = Modifier
@@ -192,20 +183,20 @@ private fun ModSkinOverviewGrid(
                         Text(
                             text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = stringResource(R.string.main_features_title),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
 
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(SurfaceCard)
-                            .border(1.dp, LimeVolt.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.accentFill.copy(alpha = 0.55f), RoundedCornerShape(50))
                             .clickable(onClick = onOpenExecutionSettings)
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                             .testTag("header_execution_badge"),
@@ -216,38 +207,37 @@ private fun ModSkinOverviewGrid(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(LimeVolt)
+                                .background(colors.accentFill)
                         )
                         Text(
                             text = executionMethod.shortBadge,
                             style = MaterialTheme.typography.labelMedium,
-                            color = LimeVolt,
+                            color = colors.accentText,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            // Rounded uniform pill sub-tabs ("Tròn đẹp đều")
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
-                        .background(SurfaceCard.copy(alpha = 0.92f))
-                        .border(1.dp, SurfaceBorder, RoundedCornerShape(50))
+                        .background(colors.surfaceCard)
+                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(50))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ModCategoryFilter.entries.forEach { filter ->
                         val selected = selectedFilter == filter
                         val pillBg by animateColorAsState(
-                            targetValue = if (selected) LimeVolt else Color.Transparent,
+                            targetValue = if (selected) colors.accentFill else Color.Transparent,
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             label = "sub_tab_bg"
                         )
                         val pillFg by animateColorAsState(
-                            targetValue = if (selected) OnLimeVolt else TextSecondary,
+                            targetValue = if (selected) colors.onAccent else colors.textSecondary,
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             label = "sub_tab_fg"
                         )
@@ -318,33 +308,44 @@ private fun ModernHeroSpotlightCard(
     onOpenCategory: () -> Unit,
     onQuickTapPack: (SkinPackItem) -> Unit
 ) {
+    val colors = ProModTheme.colors
+    val cardGradient = if (colors.isDark) {
+        Brush.linearGradient(
+            colors = listOf(Color(0xFF282447), category.cardColor, Color(0xFF172030))
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                colors.surfaceCard,
+                category.cardColor.copy(alpha = 0.08f),
+                colors.surfaceElevated
+            )
+        )
+    }
+    val borderBrush = if (colors.isDark) {
+        Brush.linearGradient(
+            colors = listOf(colors.accentFill.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(colors.accentText.copy(alpha = 0.35f), colors.surfaceBorder)
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF282447),
-                        category.cardColor,
-                        Color(0xFF172030)
-                    )
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        LimeVolt.copy(alpha = 0.45f),
-                        Color.White.copy(alpha = 0.08f)
-                    )
-                ),
-                shape = RoundedCornerShape(26.dp)
-            )
+            .background(cardGradient)
+            .border(width = 1.dp, brush = borderBrush, shape = RoundedCornerShape(26.dp))
             .clickable(onClick = onOpenCategory)
             .testTag("card_${category.name.lowercase()}")
     ) {
-        HeroMosaicBackground(modifier = Modifier.matchParentSize())
+        HeroMosaicBackground(
+            modifier = Modifier.matchParentSize(),
+            tileColor = if (colors.isDark) Color.White else category.cardColor,
+            fadeColor = if (colors.isDark) Color(0xFF25263B) else colors.surfaceCard
+        )
 
         Column(
             modifier = Modifier
@@ -361,13 +362,22 @@ private fun ModernHeroSpotlightCard(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
+                        .background(
+                            if (colors.isDark) Color.White.copy(alpha = 0.08f)
+                            else category.cardColor.copy(alpha = 0.12f)
+                        )
+                        .border(
+                            1.dp,
+                            if (colors.isDark) Color.White.copy(alpha = 0.14f)
+                            else category.cardColor.copy(alpha = 0.22f),
+                            RoundedCornerShape(18.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     CategoryLineArtwork(
                         category = category,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(44.dp),
+                        tint = if (colors.isDark) Color(0xFFF3F4F8) else category.cardColor
                     )
                 }
 
@@ -375,33 +385,28 @@ private fun ModernHeroSpotlightCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.accentFill.copy(alpha = if (colors.isDark) 0.18f else 0.35f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(LimeVolt.copy(alpha = 0.16f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = category.tag,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LimeVolt,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Text(
+                            text = category.tag,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accentText,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     Text(
                         text = category.title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = category.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = colors.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -411,13 +416,13 @@ private fun ModernHeroSpotlightCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(LimeVolt),
+                        .background(colors.accentFill),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
-                        tint = OnLimeVolt,
+                        tint = colors.onAccent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -428,8 +433,11 @@ private fun ModernHeroSpotlightCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black.copy(alpha = 0.34f))
-                        .border(1.dp, LimeVolt.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
+                        .background(
+                            if (colors.isDark) Color.Black.copy(alpha = 0.34f)
+                            else colors.surfaceElevated
+                        )
+                        .border(1.dp, colors.accentFill.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
                         .clickable { onQuickTapPack(featuredPack) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("featured_allain_pack_chip"),
@@ -439,14 +447,14 @@ private fun ModernHeroSpotlightCard(
                     Icon(
                         imageVector = Icons.Rounded.FolderZip,
                         contentDescription = null,
-                        tint = LimeVolt,
+                        tint = colors.accentText,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = featuredPack.fileName,
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -457,13 +465,13 @@ private fun ModernHeroSpotlightCard(
                                 "Allain Vệ Thần Kiếm • Bấm mở menu xác nhận tải"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isFeaturedDownloaded) SuccessMint else LimeVolt
+                            color = if (isFeaturedDownloaded) colors.success else colors.accentText
                         )
                     }
                     Icon(
                         imageVector = if (isFeaturedDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                         contentDescription = "Tải xuống",
-                        tint = if (isFeaturedDownloaded) SuccessMint else LimeVolt,
+                        tint = if (isFeaturedDownloaded) colors.success else colors.accentText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -478,20 +486,34 @@ private fun ModernBentoCategoryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = ProModTheme.colors
+    val cardBrush = if (colors.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                category.cardColor,
+                category.cardColor.copy(alpha = 0.72f),
+                colors.cardGradientBottom
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                colors.surfaceCard,
+                category.cardColor.copy(alpha = 0.08f)
+            )
+        )
+    }
+
     Column(
         modifier = modifier
             .height(192.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        category.cardColor,
-                        category.cardColor.copy(alpha = 0.72f),
-                        Color(0xFF14151C)
-                    )
-                )
+            .background(cardBrush)
+            .border(
+                1.dp,
+                if (colors.isDark) Color.White.copy(alpha = 0.09f) else colors.surfaceBorder,
+                RoundedCornerShape(24.dp)
             )
-            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .padding(14.dp)
             .testTag("card_${category.name.lowercase()}"),
@@ -505,13 +527,16 @@ private fun ModernBentoCategoryCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.10f))
+                    .background(
+                        if (colors.isDark) Color.White.copy(alpha = 0.10f)
+                        else category.cardColor.copy(alpha = 0.12f)
+                    )
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = category.tag,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary.copy(alpha = 0.9f)
+                    color = if (colors.isDark) colors.textPrimary.copy(alpha = 0.9f) else category.cardColor
                 )
             }
 
@@ -519,12 +544,16 @@ private fun ModernBentoCategoryCard(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(
+                        if (colors.isDark) Color.White.copy(alpha = 0.08f)
+                        else category.cardColor.copy(alpha = 0.12f)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 CategoryLineArtwork(
                     category = category,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(32.dp),
+                    tint = if (colors.isDark) Color(0xFFF3F4F8) else category.cardColor
                 )
             }
         }
@@ -533,14 +562,14 @@ private fun ModernBentoCategoryCard(
             Text(
                 text = category.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = category.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = colors.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -552,13 +581,13 @@ private fun ModernBentoCategoryCard(
                 Text(
                     text = "Mở mục",
                     style = MaterialTheme.typography.labelMedium,
-                    color = LimeVolt,
+                    color = colors.accentText,
                     fontWeight = FontWeight.Bold
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = LimeVolt,
+                    tint = colors.accentText,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -581,6 +610,7 @@ private fun ModCategoryDetailScreen(
     onDeleteSavedMod: (String) -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
+    val colors = ProModTheme.colors
     var showAddDialog by remember { mutableStateOf(false) }
 
     val customAsItems = remember(savedMods) {
@@ -615,7 +645,7 @@ private fun ModCategoryDetailScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 116.dp
+                bottom = 124.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -630,13 +660,14 @@ private fun ModCategoryDetailScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
-                            .background(SurfaceCard)
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.surfaceBorder, CircleShape)
                             .testTag("category_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Quay lại",
-                            tint = TextPrimary
+                            tint = colors.textPrimary
                         )
                     }
 
@@ -644,12 +675,12 @@ private fun ModCategoryDetailScreen(
                         Text(
                             text = category.title,
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = category.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -661,13 +692,13 @@ private fun ModCategoryDetailScreen(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
-                                .background(LimeVolt)
+                                .background(colors.accentFill)
                                 .testTag("add_custom_mod_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Thêm gói mod",
-                                tint = OnLimeVolt
+                                tint = colors.onAccent
                             )
                         }
                     }
@@ -680,20 +711,21 @@ private fun ModCategoryDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
-                            .background(SurfaceCard)
-                            .border(1.dp, SurfaceBorder, RoundedCornerShape(22.dp))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.surfaceBorder, RoundedCornerShape(22.dp))
                             .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         CategoryLineArtwork(
                             category = category,
-                            modifier = Modifier.size(64.dp)
+                            modifier = Modifier.size(64.dp),
+                            tint = if (colors.isDark) Color(0xFFF3F4F8) else category.cardColor
                         )
                         Text(
                             text = "Chưa có tệp mod trong mục ${category.title}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = if (isSignedIn) {
@@ -702,14 +734,14 @@ private fun ModCategoryDetailScreen(
                                 "Đăng nhập Google trong mục Cài đặt nếu bạn muốn tự lưu thêm liên kết mod vào mục này."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                         if (!isSignedIn) {
                             Button(
                                 onClick = onNavigateToSettings,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = LimeVolt,
-                                    contentColor = OnLimeVolt
+                                    containerColor = colors.accentFill,
+                                    contentColor = colors.onAccent
                                 ),
                                 shape = RoundedCornerShape(50)
                             ) {
@@ -763,14 +795,15 @@ private fun SkinPackRowCard(
     onInject: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
+    val colors = ProModTheme.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(SurfaceCard)
+            .background(colors.surfaceCard)
             .border(
                 width = 1.dp,
-                color = if (isCompleted) SuccessMint.copy(alpha = 0.45f) else SurfaceBorder,
+                color = if (isCompleted) colors.success.copy(alpha = 0.45f) else colors.surfaceBorder,
                 shape = RoundedCornerShape(22.dp)
             )
             .clickable(onClick = onClick)
@@ -787,13 +820,13 @@ private fun SkinPackRowCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(LimeVolt.copy(alpha = 0.14f)),
+                    .background(colors.accentFill.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.FolderZip,
                     contentDescription = null,
-                    tint = LimeVolt,
+                    tint = colors.accentText,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -802,19 +835,19 @@ private fun SkinPackRowCard(
                 Text(
                     text = pack.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = pack.heroName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = LimeVolt
+                    color = colors.accentText
                 )
                 Text(
                     text = pack.versionTag,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
 
@@ -826,7 +859,7 @@ private fun SkinPackRowCard(
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Xóa gói mod",
-                        tint = ErrorCoral
+                        tint = colors.error
                     )
                 }
             }
@@ -835,13 +868,13 @@ private fun SkinPackRowCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(if (isCompleted) SuccessMint.copy(alpha = 0.2f) else LimeVolt),
+                    .background(if (isCompleted) colors.success.copy(alpha = 0.2f) else colors.accentFill),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                     contentDescription = if (isCompleted) "Đã tải" else "Tải xuống",
-                    tint = if (isCompleted) SuccessMint else OnLimeVolt,
+                    tint = if (isCompleted) colors.success else colors.onAccent,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -850,7 +883,7 @@ private fun SkinPackRowCard(
         Text(
             text = pack.description,
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
+            color = colors.textSecondary
         )
 
         if (isCompleted) {
@@ -861,8 +894,8 @@ private fun SkinPackRowCard(
                     .height(44.dp),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = LimeVolt.copy(alpha = 0.16f),
-                    contentColor = LimeVolt
+                    containerColor = colors.accentFill.copy(alpha = 0.2f),
+                    contentColor = colors.accentText
                 )
             ) {
                 Icon(
@@ -883,9 +916,9 @@ private fun SkinPackRowCard(
                     "Đang tải..."
                 }
                 Text(
-                    text = "Đang tải về máy ($pct)",
+                    text = "Đang tải chạy ngầm ($pct)",
                     style = MaterialTheme.typography.labelMedium,
-                    color = LimeVolt
+                    color = colors.accentText
                 )
                 if (downloadState.progressPercent >= 0) {
                     LinearProgressIndicator(
@@ -894,8 +927,8 @@ private fun SkinPackRowCard(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(50)),
-                        color = LimeVolt,
-                        trackColor = SurfaceElevated
+                        color = colors.bloomCore,
+                        trackColor = colors.surfaceElevated
                     )
                 } else {
                     LinearProgressIndicator(
@@ -903,8 +936,8 @@ private fun SkinPackRowCard(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(50)),
-                        color = LimeVolt,
-                        trackColor = SurfaceElevated
+                        color = colors.bloomCore,
+                        trackColor = colors.surfaceElevated
                     )
                 }
             }

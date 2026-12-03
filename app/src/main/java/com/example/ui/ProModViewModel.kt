@@ -1,11 +1,13 @@
 package com.example.ui
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AdbProbeResult
 import com.example.data.AdbWifiClient
+import com.example.data.BackgroundDownloadService
 import com.example.data.BridgeActionResult
 import com.example.data.BuiltInModCatalog
 import com.example.data.DownloadState
@@ -28,9 +30,12 @@ import com.example.shizuku.ShizukuBridgeManager
 import com.example.shizuku.ShizukuConnectionState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.catch
@@ -55,6 +60,7 @@ data class DirectoryBrowserState(
 )
 
 class AppCoreViewModel(
+    private val appContext: Context,
     private val downloader: MediaFireDownloader,
     private val settingsDataStore: SettingsDataStore,
     val bridge: LqEnvironmentBridge,
@@ -100,7 +106,16 @@ class AppCoreViewModel(
     private val _browserState = MutableStateFlow(DirectoryBrowserState())
     val browserState: StateFlow<DirectoryBrowserState> = _browserState.asStateFlow()
 
+    private val _showModTarSheet = MutableStateFlow(false)
+    val showModTarSheet: StateFlow<Boolean> = _showModTarSheet.asStateFlow()
+
+    private val _localModTarAvailable = MutableStateFlow(false)
+    val localModTarAvailable: StateFlow<Boolean> = _localModTarAvailable.asStateFlow()
+
     val downloadStates: StateFlow<Map<String, DownloadState>> = downloader.states
+
+    private val _completedPackEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val completedPackEvents: SharedFlow<String> = _completedPackEvents.asSharedFlow()
 
     val localPreferences: StateFlow<LocalAppPreferences> = settingsDataStore.preferencesFlow
         .stateIn(
@@ -115,6 +130,27 @@ class AppCoreViewModel(
     private var pendingSwitchToFixLqTab = false
 
     init {
+        _localModTarAvailable.value = bridge.findLocalModTar(null) != null
+        viewModelScope.launch {
+            downloader.completedEvents.collect { completed ->
+                _completedPackEvents.tryEmit(completed.packId)
+                if (completed.packId == MOD_TAR_PACK_ID) {
+                    _localModTarAvailable.value = true
+                    _statusBanner.value = "Đã tải xong mod.tar, đang kiểm tra nạp FIX AUTO PRO..."
+                    val prefs = localPreferences.value
+                    val methodReady = when (prefs.executionMethod) {
+                        ExecutionMethod.SHIZUKU -> shizukuManager.connectionState.value is ShizukuConnectionState.Connected
+                        ExecutionMethod.ADB_WIFI -> true
+                        ExecutionMethod.STANDARD_SAF -> bridge.hasPersistedSafGrant(prefs.safTreeUri)
+                    }
+                    if (methodReady) {
+                        applyModTarToLq()
+                    }
+                } else if (localPreferences.value.notifyOnComplete) {
+                    _statusBanner.value = "Đã tải xong: ${completed.fileName}"
+                }
+            }
+        }
         viewModelScope.launch {
             shizukuManager.connectionState.collect { connState ->
                 if (connState is ShizukuConnectionState.Connected) {
@@ -138,6 +174,7 @@ class AppCoreViewModel(
     fun refreshEnvironmentStatuses() {
         _gameStatus.value = bridge.detectInstalledGame()
         _shizukuStatus.value = bridge.checkShizukuStatus()
+        _localModTarAvailable.value = bridge.findLocalModTar(localPreferences.value.modTarUri) != null
         shizukuManager.refreshState(autoBindIfPermitted = true)
         val prefs = localPreferences.value
         when (prefs.executionMethod) {
@@ -205,20 +242,27 @@ class AppCoreViewModel(
         _statusBanner.value = null
     }
 
-    fun startConfirmedDownload(onCloudMarkDownloaded: ((SkinPackItem) -> Unit)? = null) {
+    fun startConfirmedDownload() {
         val pack = _pendingDownloadPack.value ?: return
         val autoResolve = localPreferences.value.autoResolveDirectLink
+        BackgroundDownloadService.enqueuePackDownload(appContext, pack, autoResolve)
+        _statusBanner.value = "Đã bắt đầu tải chạy ngầm: ${pack.fileName}"
+    }
+
+    fun cancelDownload(packId: String) {
+        BackgroundDownloadService.cancelDownload(appContext, packId)
+        downloader.cancelDownload(packId)
+        _statusBanner.value = "Đã hủy tải xuống."
+    }
+
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setDarkTheme(enabled) }
+    }
+
+    fun saveCustomProfile(displayName: String, bio: String) {
         viewModelScope.launch {
-            val result = downloader.downloadPack(pack, autoResolve)
-            result.onSuccess { completed ->
-                settingsDataStore.markPackDownloaded(pack.id)
-                onCloudMarkDownloaded?.invoke(pack)
-                if (localPreferences.value.notifyOnComplete) {
-                    _statusBanner.value = "Đã tải xong: ${completed.fileName}"
-                }
-            }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "Không thể tải tệp về máy."
-            }
+            settingsDataStore.setCustomProfile(displayName, bio)
+            _statusBanner.value = "Đã cập nhật hồ sơ cá nhân."
         }
     }
 
@@ -379,6 +423,37 @@ class AppCoreViewModel(
                 val safUri = prefs.safTreeUri
                 if (bridge.hasPersistedSafGrant(safUri)) {
                     loadSafDirectory(safUri!!, null, pushHistory = false)
+                }
+            }
+        }
+    }
+
+    fun jumpToSpecificPath(relativeSubPath: String) {
+        val prefs = localPreferences.value
+        val targetPkg = _gameStatus.value.packageName ?: LqEnvironmentBridge.DEFAULT_LQ_PACKAGE
+        val cleanSub = relativeSubPath.trim().trim('/')
+        val fullPath = if (cleanSub.isEmpty()) {
+            "/storage/emulated/0/Android/data/$targetPkg"
+        } else {
+            "/storage/emulated/0/Android/data/$targetPkg/$cleanSub"
+        }
+        when (prefs.executionMethod) {
+            ExecutionMethod.SHIZUKU -> loadShizukuDirectory(fullPath, pushHistory = true)
+            ExecutionMethod.ADB_WIFI -> loadAdbDirectory(fullPath, pushHistory = true)
+            ExecutionMethod.STANDARD_SAF -> {
+                val safUri = prefs.safTreeUri ?: return
+                if (!bridge.hasPersistedSafGrant(safUri)) return
+                if (cleanSub.isEmpty()) {
+                    loadSafDirectory(safUri, null, pushHistory = false)
+                } else {
+                    val existing = _browserState.value.entries.firstOrNull {
+                        it.isDirectory && it.name.equals(cleanSub.substringAfterLast('/'), ignoreCase = true)
+                    }
+                    if (existing != null) {
+                        loadSafDirectory(safUri, existing.pathOrUri, pushHistory = true)
+                    } else {
+                        loadSafDirectory(safUri, null, pushHistory = false)
+                    }
                 }
             }
         }
@@ -780,9 +855,177 @@ class AppCoreViewModel(
         _bridgeActionResult.value = null
     }
 
+    fun openModTarSheet() {
+        _localModTarAvailable.value = bridge.findLocalModTar(localPreferences.value.modTarUri) != null
+        _showModTarSheet.value = true
+    }
+
+    fun dismissModTarSheet() {
+        _showModTarSheet.value = false
+    }
+
+    fun onFixAutoProClicked() {
+        val prefs = localPreferences.value
+        val existingTar = (downloadStates.value[MOD_TAR_PACK_ID] as? DownloadState.Completed)?.contentUri
+            ?: bridge.findLocalModTar(prefs.modTarUri)
+        _localModTarAvailable.value = existingTar != null
+
+        if (existingTar == null) {
+            _showModTarSheet.value = true
+            return
+        }
+
+        val methodReady = when (prefs.executionMethod) {
+            ExecutionMethod.SHIZUKU -> shizukuManager.connectionState.value is ShizukuConnectionState.Connected
+            ExecutionMethod.ADB_WIFI -> true
+            ExecutionMethod.STANDARD_SAF -> bridge.hasPersistedSafGrant(prefs.safTreeUri)
+        }
+        if (!methodReady) {
+            _showModTarSheet.value = true
+            return
+        }
+        applyModTarToLq()
+    }
+
+    fun startModTarDownloadFromWebView(
+        directUrl: String,
+        cookie: String?,
+        userAgent: String?
+    ) {
+        BackgroundDownloadService.enqueueDirectDownload(
+            context = appContext,
+            packId = MOD_TAR_PACK_ID,
+            fileName = LqEnvironmentBridge.MOD_TAR_FILENAME,
+            directUrl = directUrl,
+            fallbackUrl = LqEnvironmentBridge.MOD_TAR_MEDIAFIRE_URL,
+            cookie = cookie,
+            userAgent = userAgent
+        )
+        _statusBanner.value = "Đang tải chạy ngầm mod.tar (~2.33 GB)..."
+    }
+
+    fun onModTarFilePicked(uri: Uri) {
+        viewModelScope.launch {
+            settingsDataStore.setModTarUri(uri.toString())
+            _localModTarAvailable.value = true
+            applyModTarToLq()
+        }
+    }
+
+    fun applyModTarToLq() {
+        val prefs = localPreferences.value
+        val tarUri = (downloadStates.value[MOD_TAR_PACK_ID] as? DownloadState.Completed)?.contentUri
+            ?: bridge.findLocalModTar(prefs.modTarUri)
+
+        if (tarUri == null) {
+            _showModTarSheet.value = true
+            _bridgeActionResult.value = BridgeActionResult(
+                success = false,
+                summary = "Chưa tìm thấy tệp mod.tar trên máy.",
+                logs = listOf("Hãy tải mod.tar trong app hoặc chọn tệp mod.tar đã tải sẵn.")
+            )
+            return
+        }
+
+        val targetPkg = _gameStatus.value.packageName ?: LqEnvironmentBridge.DEFAULT_LQ_PACKAGE
+        val currentBrowser = _browserState.value
+
+        when (prefs.executionMethod) {
+            ExecutionMethod.SHIZUKU -> {
+                if (shizukuManager.connectionState.value !is ShizukuConnectionState.Connected) {
+                    _bridgeActionResult.value = BridgeActionResult(
+                        success = false,
+                        summary = "Shizuku chưa kết nối để chạy FIX AUTO PRO.",
+                        logs = listOf("Hãy bấm \"Kết nối Shizuku & Mở kgvn\" ở trên trước.")
+                    )
+                    return
+                }
+                _showModTarSheet.value = false
+                viewModelScope.launch {
+                    _bridgeBusy.value = true
+                    val destDir = if (currentBrowser.activeMethod == ExecutionMethod.SHIZUKU &&
+                        currentBrowser.currentPathOrUri.isNotBlank()
+                    ) {
+                        currentBrowser.currentPathOrUri
+                    } else {
+                        shizukuManager.resolveAutoTargetDirectory(targetPkg)
+                    }
+                    val result = shizukuManager.extractTarFromUriOrPath(tarUri, destDir)
+                    _bridgeActionResult.value = result
+                    _bridgeBusy.value = false
+                    if (result.success) {
+                        loadShizukuDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
+                    }
+                }
+            }
+
+            ExecutionMethod.ADB_WIFI -> {
+                val tarPath = bridge.resolveDirectPathForShell(tarUri)
+                if (tarPath.isNullOrBlank()) {
+                    _bridgeActionResult.value = BridgeActionResult(
+                        success = false,
+                        summary = "ADB WiFi cần tệp mod.tar nằm trong Downloads hoặc Downloads/ProModSkin.",
+                        logs = listOf("Hãy tải mod.tar trong app để lưu vào Downloads/ProModSkin/mod.tar.")
+                    )
+                    return
+                }
+                _showModTarSheet.value = false
+                viewModelScope.launch {
+                    _bridgeBusy.value = true
+                    val destDir = if (currentBrowser.activeMethod == ExecutionMethod.ADB_WIFI &&
+                        currentBrowser.currentPathOrUri.isNotBlank()
+                    ) {
+                        currentBrowser.currentPathOrUri
+                    } else {
+                        "/storage/emulated/0/Android/data/$targetPkg"
+                    }
+                    val result = adbClient.extractTar(prefs.adbHost, prefs.adbPort, tarPath, destDir)
+                    _bridgeActionResult.value = result
+                    _bridgeBusy.value = false
+                    if (result.success) {
+                        loadAdbDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
+                    }
+                }
+            }
+
+            ExecutionMethod.STANDARD_SAF -> {
+                val safUri = prefs.safTreeUri
+                if (!bridge.hasPersistedSafGrant(safUri)) {
+                    _bridgeActionResult.value = BridgeActionResult(
+                        success = false,
+                        summary = "Chưa cấp quyền thư mục Android/data qua SAF.",
+                        logs = listOf("Hãy bấm \"Cấp quyền thư mục dữ liệu LQ (SAF)\" trước.")
+                    )
+                    return
+                }
+                _showModTarSheet.value = false
+                viewModelScope.launch {
+                    _bridgeBusy.value = true
+                    val targetFolderUri = if (currentBrowser.activeMethod == ExecutionMethod.STANDARD_SAF &&
+                        currentBrowser.currentPathOrUri.isNotBlank()
+                    ) {
+                        currentBrowser.currentPathOrUri
+                    } else {
+                        null
+                    }
+                    val result = bridge.extractTarIntoSafTree(tarUri, safUri!!, targetFolderUri)
+                    _bridgeActionResult.value = result
+                    _bridgeBusy.value = false
+                    if (result.success) {
+                        refreshCurrentDirectory()
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         shizukuManager.dispose()
         super.onCleared()
+    }
+
+    companion object {
+        const val MOD_TAR_PACK_ID = "fix_auto_pro_mod_tar"
     }
 }
 

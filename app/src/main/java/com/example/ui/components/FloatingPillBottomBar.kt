@@ -45,11 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.MainTab
-import com.example.ui.theme.LimeVolt
-import com.example.ui.theme.NavPillBackground
-import com.example.ui.theme.NavPillBorder
-import com.example.ui.theme.OnLimeVolt
-import com.example.ui.theme.TextMuted
+import com.example.ui.theme.ProModTheme
 
 @Composable
 fun FloatingPillBottomBar(
@@ -57,6 +53,7 @@ fun FloatingPillBottomBar(
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = ProModTheme.colors
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -68,8 +65,8 @@ fun FloatingPillBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(30.dp))
-                .background(NavPillBackground.copy(alpha = 0.96f))
-                .border(1.dp, NavPillBorder, RoundedCornerShape(30.dp))
+                .background(colors.navPillBackground.copy(alpha = 0.96f))
+                .border(1.dp, colors.navPillBorder, RoundedCornerShape(30.dp))
                 .padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -127,13 +124,14 @@ private fun NavPillItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = ProModTheme.colors
     val containerColor by animateColorAsState(
-        targetValue = if (selected) LimeVolt else Color.Transparent,
+        targetValue = if (selected) colors.accentFill else Color.Transparent,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "nav_pill_bg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) OnLimeVolt else TextMuted,
+        targetValue = if (selected) colors.onAccent else colors.textMuted,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "nav_pill_fg"
     )

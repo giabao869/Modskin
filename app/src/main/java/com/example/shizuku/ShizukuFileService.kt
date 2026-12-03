@@ -1,6 +1,8 @@
 package com.example.shizuku
 
+import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
+import com.example.data.TarStreamExtractor
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -130,6 +132,34 @@ class ShizukuFileService : IShizukuFileService.Stub() {
                 }
             }
             extractedCount
+        } catch (_: Throwable) {
+            -2
+        }
+    }
+
+    override fun extractTarFromPath(tarFilePath: String?, destDirPath: String?): Int {
+        if (tarFilePath.isNullOrBlank() || destDirPath.isNullOrBlank()) return -1
+        val tarFile = File(tarFilePath)
+        if (!tarFile.exists() || !tarFile.isFile) return -1
+        val destDir = File(destDirPath)
+        return try {
+            FileInputStream(tarFile).use { fis ->
+                TarStreamExtractor.extractStreamToDirectory(fis, destDir)
+            }
+        } catch (_: Throwable) {
+            -2
+        }
+    }
+
+    override fun extractTarFromFd(pfd: ParcelFileDescriptor?, destDirPath: String?): Int {
+        if (pfd == null || destDirPath.isNullOrBlank()) return -1
+        val destDir = File(destDirPath)
+        return try {
+            pfd.use { descriptor ->
+                FileInputStream(descriptor.fileDescriptor).use { fis ->
+                    TarStreamExtractor.extractStreamToDirectory(fis, destDir)
+                }
+            }
         } catch (_: Throwable) {
             -2
         }
