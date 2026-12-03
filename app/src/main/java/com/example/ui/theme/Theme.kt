@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -10,7 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -48,7 +53,7 @@ private val ProModDarkColorScheme = darkColorScheme(
 
 private val ProModLightColorScheme = lightColorScheme(
     primary = LightProModColors.accentText,
-    onPrimary = androidx.compose.ui.graphics.Color.White,
+    onPrimary = Color.White,
     primaryContainer = LightProModColors.accentFill,
     onPrimaryContainer = LightProModColors.onAccent,
     secondary = ColorTokens.LightSecondary,
@@ -56,7 +61,7 @@ private val ProModLightColorScheme = lightColorScheme(
     secondaryContainer = LightProModColors.surfaceElevated,
     onSecondaryContainer = LightProModColors.textPrimary,
     tertiary = LightProModColors.success,
-    onTertiary = androidx.compose.ui.graphics.Color.White,
+    onTertiary = Color.White,
     background = LightProModColors.canvasMid,
     onBackground = LightProModColors.textPrimary,
     surface = LightProModColors.surfaceCard,
@@ -65,11 +70,11 @@ private val ProModLightColorScheme = lightColorScheme(
     onSurfaceVariant = LightProModColors.textSecondary,
     outline = LightProModColors.surfaceBorder,
     error = LightProModColors.error,
-    onError = androidx.compose.ui.graphics.Color.White
+    onError = Color.White
 )
 
 private object ColorTokens {
-    val LightSecondary = androidx.compose.ui.graphics.Color(0xFFE3E8F6)
+    val LightSecondary = Color(0xFFE3E8F6)
 }
 
 private val ProModShapes = Shapes(
@@ -80,11 +85,43 @@ private val ProModShapes = Shapes(
 )
 
 @Composable
+private fun animatedThemeColor(target: Color, key: String): Color {
+    val state by animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = key
+    )
+    return state
+}
+
+@Composable
 fun ProModSkinTheme(
     darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colors = if (darkTheme) DarkProModColors else LightProModColors
+    val target = if (darkTheme) DarkProModColors else LightProModColors
+    val colors = ProModColors(
+        isDark = darkTheme,
+        canvasStart = animatedThemeColor(target.canvasStart, "canvasStart"),
+        canvasMid = animatedThemeColor(target.canvasMid, "canvasMid"),
+        canvasEnd = animatedThemeColor(target.canvasEnd, "canvasEnd"),
+        surfaceCard = animatedThemeColor(target.surfaceCard, "surfaceCard"),
+        surfaceElevated = animatedThemeColor(target.surfaceElevated, "surfaceElevated"),
+        surfaceBorder = animatedThemeColor(target.surfaceBorder, "surfaceBorder"),
+        navPillBackground = animatedThemeColor(target.navPillBackground, "navPillBg"),
+        navPillBorder = animatedThemeColor(target.navPillBorder, "navPillBorder"),
+        accentFill = animatedThemeColor(target.accentFill, "accentFill"),
+        accentText = animatedThemeColor(target.accentText, "accentText"),
+        onAccent = animatedThemeColor(target.onAccent, "onAccent"),
+        bloomCore = animatedThemeColor(target.bloomCore, "bloomCore"),
+        bloomGlow = animatedThemeColor(target.bloomGlow, "bloomGlow"),
+        textPrimary = animatedThemeColor(target.textPrimary, "textPrimary"),
+        textSecondary = animatedThemeColor(target.textSecondary, "textSecondary"),
+        textMuted = animatedThemeColor(target.textMuted, "textMuted"),
+        success = animatedThemeColor(target.success, "success"),
+        error = animatedThemeColor(target.error, "error"),
+        cardGradientBottom = animatedThemeColor(target.cardGradientBottom, "cardGradientBottom")
+    )
     val colorScheme = if (darkTheme) ProModDarkColorScheme else ProModLightColorScheme
 
     val view = LocalView.current

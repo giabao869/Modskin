@@ -9,13 +9,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -67,6 +71,7 @@ import com.example.shizuku.ShizukuBridgeManager
 import com.example.ui.AppCoreViewModel
 import com.example.ui.CloudSyncViewModel
 import com.example.ui.CloudUiState
+import com.example.ui.components.AmbientAuroraBackground
 import com.example.ui.components.DownloadConfirmBottomSheet
 import com.example.ui.components.FloatingBackgroundDownloadBanner
 import com.example.ui.components.FloatingPillBottomBar
@@ -267,21 +272,11 @@ private fun ProModMainScaffold(
         (localPrefs.downloadedPackIds + sessionDone).size
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        colors.canvasStart.copy(alpha = if (colors.isDark) 0.72f else 0.9f),
-                        colors.canvasMid,
-                        colors.canvasEnd
-                    ),
-                    center = Offset(120f, 120f),
-                    radius = 1200f
-                )
-            )
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AmbientAuroraBackground(
+            colors = colors,
+            modifier = Modifier.fillMaxSize()
+        )
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -292,9 +287,24 @@ private fun ProModMainScaffold(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                Crossfade(
+                AnimatedContent(
                     targetState = selectedTab,
-                    label = "main_tab_crossfade",
+                    transitionSpec = {
+                        val forward = MainTab.entries.indexOf(targetState) >=
+                            MainTab.entries.indexOf(initialState)
+                        val slideIn = slideInHorizontally(
+                            animationSpec = spring(
+                                dampingRatio = 0.85f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) { fullWidth -> if (forward) fullWidth / 9 else -fullWidth / 9 }
+                        val slideOut = slideOutHorizontally(
+                            animationSpec = tween(220)
+                        ) { fullWidth -> if (forward) -fullWidth / 12 else fullWidth / 12 }
+                        (slideIn + fadeIn(tween(240)) + scaleIn(initialScale = 0.985f, animationSpec = tween(240)))
+                            .togetherWith(slideOut + fadeOut(tween(180)))
+                    },
+                    label = "main_tab_transition",
                     modifier = Modifier.fillMaxSize()
                 ) { tab ->
                     when (tab) {

@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.net.toUri
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -92,7 +93,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
         val launch = appContext.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
         return launch ?: Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("https://shizuku.rikka.app/")
+            "https://shizuku.rikka.app/".toUri()
         )
     }
 
@@ -125,7 +126,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
 
     fun hasPersistedSafGrant(treeUriString: String?): Boolean {
         if (treeUriString.isNullOrBlank()) return false
-        val target = Uri.parse(treeUriString)
+        val target = treeUriString.toUri()
         return appContext.contentResolver.persistedUriPermissions.any { perm ->
             perm.uri == target && perm.isReadPermission && perm.isWritePermission
         }
@@ -168,7 +169,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
 
     fun findLocalModTar(savedModTarUri: String?): Uri? {
         if (!savedModTarUri.isNullOrBlank()) {
-            val parsed = Uri.parse(savedModTarUri)
+            val parsed = savedModTarUri.toUri()
             val readable = runCatching {
                 if (parsed.scheme == "file") {
                     File(requireNotNull(parsed.path)).exists()
@@ -254,12 +255,12 @@ class LqEnvironmentBridge(private val appContext: Context) {
     ): BridgeActionResult = withContext(Dispatchers.IO) {
         val logs = mutableListOf<String>()
         try {
-            val treeUri = Uri.parse(treeUriString)
+            val treeUri = treeUriString.toUri()
             val baseDocUri = if (targetDocUriString.isNullOrBlank()) {
                 val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
             } else {
-                Uri.parse(targetDocUriString)
+                targetDocUriString.toUri()
             }
             val baseFolderName = describeSafUri(baseDocUri.toString()).substringAfterLast('/')
 
@@ -349,14 +350,14 @@ class LqEnvironmentBridge(private val appContext: Context) {
         }
 
     fun getSafRootDocUriString(treeUriString: String): String {
-        val treeUri = Uri.parse(treeUriString)
+        val treeUri = treeUriString.toUri()
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         return DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId).toString()
     }
 
     fun describeSafUri(docUriString: String): String {
         return runCatching {
-            val docId = DocumentsContract.getDocumentId(Uri.parse(docUriString))
+            val docId = DocumentsContract.getDocumentId(docUriString.toUri())
             docId.substringAfter("primary:", docId)
         }.getOrDefault("Android/data")
     }
@@ -366,12 +367,12 @@ class LqEnvironmentBridge(private val appContext: Context) {
         folderDocUriString: String?
     ): Result<Pair<String, List<RemoteDirEntry>>> = withContext(Dispatchers.IO) {
         try {
-            val treeUri = Uri.parse(treeUriString)
+            val treeUri = treeUriString.toUri()
             val targetDocUri = if (folderDocUriString.isNullOrBlank()) {
                 val rootId = DocumentsContract.getTreeDocumentId(treeUri)
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
             } else {
-                Uri.parse(folderDocUriString)
+                folderDocUriString.toUri()
             }
             val targetDocId = DocumentsContract.getDocumentId(targetDocUri)
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetDocId)
@@ -417,7 +418,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
     suspend fun deleteSafEntry(entryUriString: String): BridgeActionResult =
         withContext(Dispatchers.IO) {
             try {
-                val uri = Uri.parse(entryUriString)
+                val uri = entryUriString.toUri()
                 val ok = DocumentsContract.deleteDocument(appContext.contentResolver, uri)
                 if (ok) {
                     BridgeActionResult(
@@ -448,12 +449,12 @@ class LqEnvironmentBridge(private val appContext: Context) {
     ): BridgeActionResult = withContext(Dispatchers.IO) {
         val logs = mutableListOf<String>()
         try {
-            val treeUri = Uri.parse(treeUriString)
+            val treeUri = treeUriString.toUri()
             val baseDocUri = if (targetDocUriString.isNullOrBlank()) {
                 val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
                 DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
             } else {
-                Uri.parse(targetDocUriString)
+                targetDocUriString.toUri()
             }
 
             val inputStream: InputStream = when (zipUri.scheme) {
@@ -525,7 +526,7 @@ class LqEnvironmentBridge(private val appContext: Context) {
     ): BridgeActionResult = withContext(Dispatchers.IO) {
         val logs = mutableListOf<String>()
         try {
-            val treeUri = Uri.parse(treeUriString)
+            val treeUri = treeUriString.toUri()
             val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
             val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
             val searchParents = mutableListOf(rootDocUri)

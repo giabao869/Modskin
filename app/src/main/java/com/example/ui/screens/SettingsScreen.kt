@@ -3,10 +3,24 @@ package com.example.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Subject
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -44,7 +59,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Subject
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -78,6 +92,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -100,7 +115,12 @@ import com.example.data.LocalAppPreferences
 import com.example.data.LqEnvironmentBridge
 import com.example.data.ShizukuAppStatus
 import com.example.shizuku.ShizukuConnectionState
+import com.example.ui.components.AnimatedPulseBadge
 import com.example.ui.components.HeroMosaicBackground
+import com.example.ui.components.PulsingStatusBeacon
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.bouncyClickable
+import com.example.ui.components.shimmerBorder
 import com.example.ui.theme.GoogleBlue
 import com.example.ui.theme.ProModTheme
 import com.google.firebase.auth.FirebaseUser
@@ -214,69 +234,79 @@ fun SettingsScreen(
 
             // Brand Dot-Grid Header Card
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(26.dp))
-                ) {
-                    HeroMosaicBackground(
-                        modifier = Modifier.matchParentSize(),
-                        tileColor = if (colors.isDark) Color.White else colors.accentText,
-                        fadeColor = colors.surfaceCard
-                    )
-                    Column(
+                val infinite = rememberInfiniteTransition(label = "brand_hero_anim")
+                val logoPulse by infinite.animateFloat(
+                    initialValue = 0.96f,
+                    targetValue = 1.04f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(2000, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "brand_logo_pulse"
+                )
+                StaggeredEntrance(index = 0) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 20.dp, horizontal = 18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(colors.surfaceCard)
+                            .shimmerBorder(
+                                colors = listOf(
+                                    colors.surfaceBorder,
+                                    colors.accentFill.copy(alpha = 0.72f),
+                                    colors.bloomGlow.copy(alpha = 0.65f),
+                                    colors.surfaceBorder
+                                ),
+                                strokeWidth = 1.4.dp,
+                                cornerRadius = 26.dp,
+                                durationMillis = 3200
+                            )
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(colors.accentFill, colors.bloomGlow)
-                                    )
-                                )
-                                .border(2.dp, colors.surfaceCard, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.onAccent,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
-                        Text(
-                            text = "PRO MOD SKIN",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.ExtraBold
+                        HeroMosaicBackground(
+                            modifier = Modifier.matchParentSize(),
+                            tileColor = if (colors.isDark) Color.White else colors.accentText,
+                            fadeColor = colors.surfaceCard
                         )
-                        Row(
+                        Column(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(colors.accentFill.copy(alpha = 0.16f))
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp, horizontal = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Info,
-                                contentDescription = null,
-                                tint = colors.accentText,
-                                modifier = Modifier.size(14.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .graphicsLayer {
+                                        scaleX = logoPulse
+                                        scaleY = logoPulse
+                                    }
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(colors.accentFill, colors.bloomGlow)
+                                        )
+                                    )
+                                    .border(2.dp, colors.surfaceCard, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.onAccent,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
                             Text(
-                                text = "Phiên bản 1.4.0",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accentText,
-                                fontWeight = FontWeight.Bold
+                                text = "PRO MOD SKIN",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            AnimatedPulseBadge(
+                                text = "Phiên bản 1.5.0",
+                                containerColor = colors.accentFill.copy(alpha = 0.22f),
+                                contentColor = colors.accentText
                             )
                         }
                     }
@@ -320,6 +350,7 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.surfaceCard)
                         .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
@@ -360,7 +391,7 @@ fun SettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = resolvedDisplayName.first().uppercase(),
+                                    text = resolvedDisplayName.trim().firstOrNull()?.uppercase() ?: "P",
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = colors.onAccent,
                                     fontWeight = FontWeight.ExtraBold
@@ -419,11 +450,21 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "Trạng thái hồ sơ",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textSecondary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Trạng thái hồ sơ",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textSecondary
+                                    )
+                                    PulsingStatusBeacon(
+                                        color = if (localAccount != null || currentUser != null) colors.success else colors.accentFill,
+                                        active = localAccount != null || currentUser != null,
+                                        size = 7.dp
+                                    )
+                                }
                                 Text(
                                     text = when {
                                         localAccount != null && currentUser != null -> "Tài khoản + Cloud Sync"
@@ -459,7 +500,12 @@ fun SettingsScreen(
                                 modifier = Modifier.size(72.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                val sweepFraction = ((downloadedPackCount.coerceAtMost(5) + 1) / 6f)
+                                val targetSweepFraction = ((downloadedPackCount.coerceAtMost(5) + 1) / 6f)
+                                val animatedSweepFraction by animateFloatAsState(
+                                    targetValue = targetSweepFraction,
+                                    animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing),
+                                    label = "profile_ring_sweep"
+                                )
                                 Canvas(modifier = Modifier.matchParentSize()) {
                                     val strokeW = 5.dp.toPx()
                                     val radius = (size.minDimension / 2f) - 4.dp.toPx()
@@ -470,9 +516,12 @@ fun SettingsScreen(
                                         style = Stroke(width = strokeW)
                                     )
                                     drawArc(
-                                        color = colors.bloomCore,
+                                        brush = Brush.sweepGradient(
+                                            colors = listOf(colors.bloomCore, colors.bloomGlow, colors.accentFill),
+                                            center = center
+                                        ),
                                         startAngle = -90f,
-                                        sweepAngle = 360f * sweepFraction,
+                                        sweepAngle = 360f * animatedSweepFraction,
                                         useCenter = false,
                                         topLeft = Offset(center.x - radius, center.y - radius),
                                         size = Size(radius * 2f, radius * 2f),
@@ -504,7 +553,7 @@ fun SettingsScreen(
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(18.dp))
                             .background(colors.surfaceElevated)
-                            .clickable { showEditProfileDialog = true }
+                            .bouncyClickable(pressedScale = 0.975f) { showEditProfileDialog = true }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                             .testTag("edit_profile_button"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -556,7 +605,7 @@ fun SettingsScreen(
                                     .height(40.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(if (!isRegisterMode) colors.accentFill else Color.Transparent)
-                                    .clickable {
+                                    .bouncyClickable(pressedScale = 0.94f) {
                                         isRegisterMode = false
                                         onClearAuthError()
                                     }
@@ -577,7 +626,7 @@ fun SettingsScreen(
                                     .height(40.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(if (isRegisterMode) colors.accentFill else Color.Transparent)
-                                    .clickable {
+                                    .bouncyClickable(pressedScale = 0.94f) {
                                         isRegisterMode = true
                                         onClearAuthError()
                                     }
@@ -610,13 +659,17 @@ fun SettingsScreen(
                                 .testTag("auth_username_input")
                         )
 
-                        if (isRegisterMode) {
+                        AnimatedVisibility(
+                            visible = isRegisterMode,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
                             OutlinedTextField(
                                 value = displayNameInput,
                                 onValueChange = { displayNameInput = it },
                                 label = { Text("Tên hiển thị (tuỳ chọn)") },
                                 leadingIcon = {
-                                    Icon(imageVector = Icons.Rounded.Subject, contentDescription = null)
+                                    Icon(imageVector = Icons.AutoMirrored.Rounded.Subject, contentDescription = null)
                                 },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
@@ -857,16 +910,17 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(
                                     if (isSelected) colors.accentFill.copy(alpha = 0.12f) else colors.surfaceElevated
                                 )
                                 .border(
-                                    width = 1.dp,
+                                    width = if (isSelected) 1.4.dp else 1.dp,
                                     color = if (isSelected) colors.accentText else colors.surfaceBorder,
                                     shape = RoundedCornerShape(18.dp)
                                 )
-                                .clickable { onSelectExecutionMethod(method) }
+                                .bouncyClickable(pressedScale = 0.978f) { onSelectExecutionMethod(method) }
                                 .padding(14.dp)
                                 .testTag("exec_method_${method.name.lowercase()}"),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1013,7 +1067,9 @@ fun SettingsScreen(
                                 ) {
                                     TextButton(
                                         onClick = {
-                                            context.startActivity(bridge.buildOpenShizukuIntent())
+                                            runCatching {
+                                                context.startActivity(bridge.buildOpenShizukuIntent())
+                                            }
                                         }
                                     ) {
                                         Text(
@@ -1170,7 +1226,7 @@ fun SettingsScreen(
                     InfoRow(
                         icon = Icons.Rounded.Info,
                         label = "Phiên bản",
-                        value = "Pro Mod Skin v1.4.0"
+                        value = "Pro Mod Skin v1.5.0"
                     )
                 }
             }
@@ -1263,7 +1319,7 @@ private fun EditProfileDialog(
                     placeholder = { Text("Nhập tiểu sử...") },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Subject,
+                            imageVector = Icons.AutoMirrored.Rounded.Subject,
                             contentDescription = null
                         )
                     },

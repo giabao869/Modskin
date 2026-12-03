@@ -2,12 +2,27 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +89,10 @@ import com.example.ui.components.BloomDownloadProgressCard
 import com.example.ui.components.BloomInstallingCard
 import com.example.ui.components.CategoryLineArtwork
 import com.example.ui.components.HeroMosaicBackground
+import com.example.ui.components.PulsingStatusBeacon
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.bouncyClickable
+import com.example.ui.components.shimmerBorder
 import com.example.ui.theme.ProModTheme
 
 @Composable
@@ -101,6 +122,17 @@ fun ModSkinScreen(
 ) {
     AnimatedContent(
         targetState = openedCategory,
+        transitionSpec = {
+            if (targetState != null) {
+                (slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)) { it / 6 } +
+                    fadeIn(tween(240)) + scaleIn(initialScale = 0.97f))
+                    .togetherWith(slideOutHorizontally(tween(200)) { -it / 10 } + fadeOut(tween(180)))
+            } else {
+                (slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)) { -it / 6 } +
+                    fadeIn(tween(240)))
+                    .togetherWith(slideOutHorizontally(tween(200)) { it / 8 } + fadeOut(tween(180)))
+            }
+        },
         label = "mod_skin_category_transition",
         modifier = modifier.fillMaxSize()
     ) { activeCategory ->
@@ -224,17 +256,16 @@ private fun ModSkinOverviewGrid(
                             .clip(RoundedCornerShape(50))
                             .background(colors.surfaceCard)
                             .border(1.dp, colors.accentFill.copy(alpha = 0.55f), RoundedCornerShape(50))
-                            .clickable(onClick = onOpenExecutionSettings)
+                            .bouncyClickable(pressedScale = 0.94f, onClick = onOpenExecutionSettings)
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                             .testTag("header_execution_badge"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colors.accentFill)
+                        PulsingStatusBeacon(
+                            color = colors.accentFill,
+                            active = true,
+                            size = 8.dp
                         )
                         Text(
                             text = executionMethod.shortBadge,
@@ -284,7 +315,7 @@ private fun ModSkinOverviewGrid(
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(pillBg)
-                                .clickable { onSelectFilter(filter) }
+                                .bouncyClickable(pressedScale = 0.94f) { onSelectFilter(filter) }
                                 .padding(horizontal = 16.dp)
                                 .testTag("subtab_${filter.name.lowercase()}"),
                             contentAlignment = Alignment.Center
@@ -304,15 +335,17 @@ private fun ModSkinOverviewGrid(
 
             // Resources.zip Fix Card for Mod Skin errors
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.dp, colors.accentFill.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                StaggeredEntrance(index = 0) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.accentFill.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -366,11 +399,16 @@ private fun ModSkinOverviewGrid(
                         }
                     }
 
-                    if (resourcesState is DownloadState.Downloading || resourcesState is DownloadState.Resolving) {
+                    AnimatedVisibility(
+                        visible = resourcesState is DownloadState.Downloading || resourcesState is DownloadState.Resolving,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
                         BloomDownloadProgressCard(
                             downloadState = resourcesState,
                             onCancel = { onCancelDownload(BuiltInModCatalog.fixSkinResourcesPack.id) }
                         )
+                    }
                     }
                 }
             }
@@ -381,34 +419,38 @@ private fun ModSkinOverviewGrid(
                         (isPackDownloadedLocally(featuredPack) ||
                             downloadedPackIds.contains(featuredPack.id) ||
                             downloadStates[featuredPack.id] is DownloadState.Completed)
-                    ModernHeroSpotlightCard(
-                        category = heroCategory,
-                        featuredPack = featuredPack,
-                        isFeaturedDownloaded = featuredCached,
-                        featuredDownloadState = featuredPack?.let { downloadStates[it.id] } ?: DownloadState.Idle,
-                        onOpenCategory = { onOpenCategory(heroCategory) },
-                        onQuickTapPack = { pack -> onQuickOpenFeaturedPack(pack) },
-                        onCancelFeatured = {
-                            if (featuredPack != null) onCancelDownload(featuredPack.id)
-                        }
-                    )
+                    StaggeredEntrance(index = 1) {
+                        ModernHeroSpotlightCard(
+                            category = heroCategory,
+                            featuredPack = featuredPack,
+                            isFeaturedDownloaded = featuredCached,
+                            featuredDownloadState = featuredPack?.let { downloadStates[it.id] } ?: DownloadState.Idle,
+                            onOpenCategory = { onOpenCategory(heroCategory) },
+                            onQuickTapPack = { pack -> onQuickOpenFeaturedPack(pack) },
+                            onCancelFeatured = {
+                                if (featuredPack != null) onCancelDownload(featuredPack.id)
+                            }
+                        )
+                    }
                 }
             }
 
-            items(gridPairs, key = { pair -> pair.joinToString("_") { it.name } }) { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    pair.forEach { category ->
-                        ModernBentoCategoryCard(
-                            category = category,
-                            onClick = { onOpenCategory(category) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
+            itemsIndexed(gridPairs, key = { _, pair -> pair.joinToString("_") { it.name } }) { rowIdx, pair ->
+                StaggeredEntrance(index = 2 + rowIdx) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { category ->
+                            ModernBentoCategoryCard(
+                                category = category,
+                                onClick = { onOpenCategory(category) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -427,6 +469,26 @@ private fun ModernHeroSpotlightCard(
     onCancelFeatured: () -> Unit
 ) {
     val colors = ProModTheme.colors
+    val infinite = rememberInfiniteTransition(label = "hero_spotlight_anim")
+    val floatOffset by infinite.animateFloat(
+        initialValue = -2.5f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero_artwork_float"
+    )
+    val arrowNudge by infinite.animateFloat(
+        initialValue = -1.5f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero_arrow_nudge"
+    )
+
     val cardGradient = if (colors.isDark) {
         Brush.linearGradient(
             colors = listOf(Color(0xFF282447), category.cardColor, Color(0xFF172030))
@@ -440,23 +502,25 @@ private fun ModernHeroSpotlightCard(
             )
         )
     }
-    val borderBrush = if (colors.isDark) {
-        Brush.linearGradient(
-            colors = listOf(colors.accentFill.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(colors.accentText.copy(alpha = 0.35f), colors.surfaceBorder)
-        )
-    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
             .clip(RoundedCornerShape(26.dp))
             .background(cardGradient)
-            .border(width = 1.dp, brush = borderBrush, shape = RoundedCornerShape(26.dp))
-            .clickable(onClick = onOpenCategory)
+            .shimmerBorder(
+                colors = listOf(
+                    if (colors.isDark) Color.White.copy(alpha = 0.10f) else colors.surfaceBorder,
+                    colors.accentFill.copy(alpha = 0.72f),
+                    colors.bloomGlow.copy(alpha = 0.65f),
+                    if (colors.isDark) Color.White.copy(alpha = 0.10f) else colors.surfaceBorder
+                ),
+                strokeWidth = 1.4.dp,
+                cornerRadius = 26.dp,
+                durationMillis = 3200
+            )
+            .bouncyClickable(pressedScale = 0.982f, onClick = onOpenCategory)
             .testTag("card_${category.name.lowercase()}")
     ) {
         HeroMosaicBackground(
@@ -479,14 +543,15 @@ private fun ModernHeroSpotlightCard(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
+                        .graphicsLayer { translationY = floatOffset.dp.toPx() }
                         .clip(RoundedCornerShape(18.dp))
                         .background(
-                            if (colors.isDark) Color.White.copy(alpha = 0.08f)
+                            if (colors.isDark) Color.White.copy(alpha = 0.09f)
                             else category.cardColor.copy(alpha = 0.12f)
                         )
                         .border(
                             1.dp,
-                            if (colors.isDark) Color.White.copy(alpha = 0.14f)
+                            if (colors.isDark) Color.White.copy(alpha = 0.16f)
                             else category.cardColor.copy(alpha = 0.22f),
                             RoundedCornerShape(18.dp)
                         ),
@@ -541,7 +606,9 @@ private fun ModernHeroSpotlightCard(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
                         tint = colors.onAccent,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { translationX = arrowNudge.dp.toPx() }
                     )
                 }
             }
@@ -556,7 +623,7 @@ private fun ModernHeroSpotlightCard(
                             else colors.surfaceElevated
                         )
                         .border(1.dp, colors.accentFill.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                        .clickable { onQuickTapPack(featuredPack) }
+                        .bouncyClickable(pressedScale = 0.975f) { onQuickTapPack(featuredPack) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("featured_allain_pack_chip"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -594,8 +661,11 @@ private fun ModernHeroSpotlightCard(
                     )
                 }
 
-                if (featuredDownloadState is DownloadState.Downloading ||
-                    featuredDownloadState is DownloadState.Resolving
+                AnimatedVisibility(
+                    visible = featuredDownloadState is DownloadState.Downloading ||
+                        featuredDownloadState is DownloadState.Resolving,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
                 ) {
                     BloomDownloadProgressCard(
                         downloadState = featuredDownloadState,
@@ -638,10 +708,10 @@ private fun ModernBentoCategoryCard(
             .background(cardBrush)
             .border(
                 1.dp,
-                if (colors.isDark) Color.White.copy(alpha = 0.09f) else colors.surfaceBorder,
+                if (colors.isDark) Color.White.copy(alpha = 0.11f) else colors.surfaceBorder,
                 RoundedCornerShape(24.dp)
             )
-            .clickable(onClick = onClick)
+            .bouncyClickable(pressedScale = 0.955f, onClick = onClick)
             .padding(14.dp)
             .testTag("card_${category.name.lowercase()}"),
         verticalArrangement = Arrangement.SpaceBetween
@@ -942,6 +1012,7 @@ private fun SkinPackRowCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
             .clip(RoundedCornerShape(22.dp))
             .background(colors.surfaceCard)
             .border(
@@ -949,7 +1020,7 @@ private fun SkinPackRowCard(
                 color = if (isCompleted) colors.success.copy(alpha = 0.45f) else colors.surfaceBorder,
                 shape = RoundedCornerShape(22.dp)
             )
-            .clickable(onClick = onClick)
+            .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
             .padding(16.dp)
             .testTag("pack_item_${pack.id}"),
         verticalArrangement = Arrangement.spacedBy(10.dp)

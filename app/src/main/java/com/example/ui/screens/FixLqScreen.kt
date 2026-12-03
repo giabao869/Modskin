@@ -4,9 +4,16 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,9 +89,14 @@ import com.example.data.ShizukuAppStatus
 import com.example.data.SkinPackItem
 import com.example.shizuku.ShizukuConnectionState
 import com.example.ui.DirectoryBrowserState
+import com.example.ui.components.AnimatedPulseBadge
 import com.example.ui.components.BloomDownloadProgressCard
 import com.example.ui.components.BloomInstallingCard
 import com.example.ui.components.ModTarAutoProSheet
+import com.example.ui.components.PulsingStatusBeacon
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.bouncyClickable
+import com.example.ui.components.shimmerBorder
 import com.example.ui.theme.ProModTheme
 import java.util.Locale
 
@@ -229,57 +241,69 @@ fun FixLqScreen(
 
             // Detected Game & Active Method Connection Card
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SportsEsports,
-                            contentDescription = null,
-                            tint = if (gameStatus.installed) colors.success else colors.error
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (gameStatus.installed) {
-                                    "Đã tìm thấy Liên Quân Mobile"
-                                } else {
-                                    "Chưa phát hiện gói Liên Quân"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                text = if (gameStatus.installed) {
-                                    "${gameStatus.packageName} • v${gameStatus.versionName}"
-                                } else {
-                                    "Mục tiêu mặc định: com.garena.game.kgvn"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (gameStatus.installed) colors.success else colors.textMuted
-                            )
-                        }
-                    }
-
-                    Row(
+                StaggeredEntrance(index = 0) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.surfaceElevated)
-                            .clickable(onClick = onOpenExecutionSettings)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SportsEsports,
+                                contentDescription = null,
+                                tint = if (gameStatus.installed) colors.success else colors.error
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (gameStatus.installed) {
+                                            "Đã tìm thấy Liên Quân Mobile"
+                                        } else {
+                                            "Chưa phát hiện gói Liên Quân"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary
+                                    )
+                                    PulsingStatusBeacon(
+                                        color = if (gameStatus.installed) colors.success else colors.error,
+                                        active = gameStatus.installed,
+                                        size = 7.dp
+                                    )
+                                }
+                                Text(
+                                    text = if (gameStatus.installed) {
+                                        "${gameStatus.packageName} • v${gameStatus.versionName}"
+                                    } else {
+                                        "Mục tiêu mặc định: com.garena.game.kgvn"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (gameStatus.installed) colors.success else colors.textMuted
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.surfaceElevated)
+                                .bouncyClickable(pressedScale = 0.975f, onClick = onOpenExecutionSettings)
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Phương thức: ${preferences.executionMethod.title}",
@@ -377,7 +401,11 @@ fun FixLqScreen(
                                     shizukuConnectionState is ShizukuConnectionState.ServiceNotRunning
                                 ) {
                                     OutlinedButton(
-                                        onClick = { context.startActivity(bridge.buildOpenShizukuIntent()) },
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(bridge.buildOpenShizukuIntent())
+                                            }
+                                        },
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .height(48.dp),
@@ -471,20 +499,23 @@ fun FixLqScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
             // Live LQ Directory Browser + Quick Path Shortcut Chips
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                StaggeredEntrance(index = 1) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -650,6 +681,7 @@ fun FixLqScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -658,69 +690,76 @@ fun FixLqScreen(
                 val destLabel = browserState.displayPath.ifBlank {
                     "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.5.dp, colors.accentFill.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                StaggeredEntrance(index = 2) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceCard)
+                            .shimmerBorder(
+                                colors = listOf(
+                                    colors.surfaceBorder,
+                                    colors.accentFill.copy(alpha = 0.85f),
+                                    colors.bloomGlow.copy(alpha = 0.85f),
+                                    colors.surfaceBorder
+                                ),
+                                strokeWidth = 1.6.dp,
+                                cornerRadius = 24.dp,
+                                durationMillis = 2500
+                            )
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoFixHigh,
-                                contentDescription = null,
-                                tint = colors.accentText
-                            )
-                            Text(
-                                text = "FIX AUTO PRO",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(colors.accentFill)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = colors.accentText
+                                )
+                                Text(
+                                    text = "FIX AUTO PRO",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            AnimatedPulseBadge(
                                 text = "NEW",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onAccent,
-                                fontWeight = FontWeight.ExtraBold
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
                             )
                         }
-                    }
 
-                    Text(
-                        text = if (localModTarAvailable) {
-                            "Đã phát hiện mod.tar trên máy • Sẵn sàng giải nén & nạp vào $destLabel"
-                        } else {
-                            "Gói sửa lỗi tổng hợp mod.tar (~2.33 GB từ MediaFire). Tải chạy ngầm hoặc chọn tệp có sẵn để giải nén thẳng vào $destLabel."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (localModTarAvailable) colors.success else colors.textSecondary
-                    )
-
-                    if (modTarDownloadState is DownloadState.Downloading ||
-                        modTarDownloadState is DownloadState.Resolving
-                    ) {
-                        BloomDownloadProgressCard(
-                            downloadState = modTarDownloadState,
-                            onCancel = onCancelModTarDownload
+                        Text(
+                            text = if (localModTarAvailable) {
+                                "Đã phát hiện mod.tar trên máy • Sẵn sàng giải nén & nạp vào $destLabel"
+                            } else {
+                                "Gói sửa lỗi tổng hợp mod.tar (~2.33 GB từ MediaFire). Tải chạy ngầm hoặc chọn tệp có sẵn để giải nén thẳng vào $destLabel."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (localModTarAvailable) colors.success else colors.textSecondary
                         )
-                    }
+
+                        AnimatedVisibility(
+                            visible = modTarDownloadState is DownloadState.Downloading ||
+                                modTarDownloadState is DownloadState.Resolving,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            BloomDownloadProgressCard(
+                                downloadState = modTarDownloadState,
+                                onCancel = onCancelModTarDownload
+                            )
+                        }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -764,6 +803,7 @@ fun FixLqScreen(
                         ) {
                             Text("mod.tar", color = colors.accentText, fontWeight = FontWeight.Bold)
                         }
+                    }
                     }
                 }
             }
@@ -845,6 +885,7 @@ fun FixLqScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                         .clip(RoundedCornerShape(24.dp))
                         .background(colors.surfaceCard)
                         .border(1.dp, colors.surfaceBorder, RoundedCornerShape(24.dp))
@@ -871,8 +912,11 @@ fun FixLqScreen(
                         onClick = onFixUpdate0ZipClicked,
                         testTag = "fix_lq_0zip_button"
                     )
-                    if (fix0ZipDownloadState is DownloadState.Downloading ||
-                        fix0ZipDownloadState is DownloadState.Resolving
+                    AnimatedVisibility(
+                        visible = fix0ZipDownloadState is DownloadState.Downloading ||
+                            fix0ZipDownloadState is DownloadState.Resolving,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
                     ) {
                         BloomDownloadProgressCard(
                             downloadState = fix0ZipDownloadState,
@@ -894,8 +938,11 @@ fun FixLqScreen(
                         onClick = onFixSkinResourcesClicked,
                         testTag = "fix_lq_resources_button"
                     )
-                    if (resourcesZipDownloadState is DownloadState.Downloading ||
-                        resourcesZipDownloadState is DownloadState.Resolving
+                    AnimatedVisibility(
+                        visible = resourcesZipDownloadState is DownloadState.Downloading ||
+                            resourcesZipDownloadState is DownloadState.Resolving,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
                     ) {
                         BloomDownloadProgressCard(
                             downloadState = resourcesZipDownloadState,
@@ -928,9 +975,11 @@ fun FixLqScreen(
                     if (gameStatus.installed && gameStatus.packageName != null) {
                         OutlinedButton(
                             onClick = {
-                                context.startActivity(
-                                    bridge.buildAppDetailsIntent(gameStatus.packageName)
-                                )
+                                runCatching {
+                                    context.startActivity(
+                                        bridge.buildAppDetailsIntent(gameStatus.packageName)
+                                    )
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1116,7 +1165,7 @@ private fun QuickShortcutChip(
             .clip(RoundedCornerShape(50))
             .background(colors.surfaceElevated)
             .border(1.dp, colors.surfaceBorder, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
+            .bouncyClickable(pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1150,7 +1199,7 @@ private fun BrowserEntryRow(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surfaceElevated)
-            .clickable(enabled = entry.isDirectory && !busy, onClick = onOpen)
+            .bouncyClickable(enabled = entry.isDirectory && !busy, pressedScale = 0.98f, onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1214,7 +1263,7 @@ private fun FixActionTile(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceElevated)
-            .clickable(enabled = enabled, onClick = onClick)
+            .bouncyClickable(enabled = enabled, pressedScale = 0.975f, onClick = onClick)
             .padding(14.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,

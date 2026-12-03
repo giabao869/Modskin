@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +73,11 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AiChatMessage
 import com.example.data.ExecutionMethod
 import com.example.data.GamePackageStatus
+import com.example.ui.components.AnimatedThreeDotsWave
+import com.example.ui.components.PulsingStatusBeacon
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.bouncyClickable
+import com.example.ui.components.shimmerBorder
 import com.example.ui.theme.ProModTheme
 
 @Composable
@@ -157,11 +162,10 @@ fun AiAssistantScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isApiKeyConfigured) colors.success else colors.error)
+                            PulsingStatusBeacon(
+                                color = if (isApiKeyConfigured) colors.success else colors.error,
+                                active = isApiKeyConfigured,
+                                size = 7.dp
                             )
                             Text(
                                 text = if (isApiKeyConfigured) {
@@ -266,19 +270,23 @@ fun AiAssistantScreen(
             ) {
                 if (messages.isEmpty()) {
                     item {
-                        AiWelcomeCard(
-                            gameStatus = gameStatus,
-                            executionMethod = executionMethod,
-                            localFix0ZipAvailable = localFix0ZipAvailable,
-                            localResourcesZipAvailable = localResourcesZipAvailable,
-                            onRunSystemCheck = onRunSystemCheck,
-                            onDiagnoseError = onDiagnoseError,
-                            onBeginnerGuide = onBeginnerGuide
-                        )
+                        StaggeredEntrance(index = 0) {
+                            AiWelcomeCard(
+                                gameStatus = gameStatus,
+                                executionMethod = executionMethod,
+                                localFix0ZipAvailable = localFix0ZipAvailable,
+                                localResourcesZipAvailable = localResourcesZipAvailable,
+                                onRunSystemCheck = onRunSystemCheck,
+                                onDiagnoseError = onDiagnoseError,
+                                onBeginnerGuide = onBeginnerGuide
+                            )
+                        }
                     }
                 } else {
                     items(messages, key = { it.id }) { msg ->
-                        AiMessageBubble(message = msg)
+                        StaggeredEntrance(index = 0) {
+                            AiMessageBubble(message = msg)
+                        }
                     }
                 }
 
@@ -408,7 +416,7 @@ private fun AiActionPill(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(50))
             .background(colors.accentFill)
-            .clickable(enabled = enabled, onClick = onClick)
+            .bouncyClickable(enabled = enabled, pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -441,7 +449,7 @@ private fun ShortcutFixTag(
             .clip(RoundedCornerShape(50))
             .background(colors.surfaceCard)
             .border(1.dp, colors.surfaceBorder, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
+            .bouncyClickable(pressedScale = 0.95f, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -530,7 +538,7 @@ private fun WelcomeBulletRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceElevated)
-            .clickable(onClick = onClick)
+            .bouncyClickable(pressedScale = 0.975f, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -633,24 +641,53 @@ private fun AiThinkingBloomBubble() {
         label = "ai_think_pulse"
     )
 
+    val glowScale by infinite.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ai_think_scale"
+    )
+
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(18.dp))
             .background(colors.surfaceCard)
-            .border(1.dp, colors.bloomCore.copy(alpha = 0.45f * pulse), RoundedCornerShape(18.dp))
+            .shimmerBorder(
+                colors = listOf(
+                    colors.surfaceBorder,
+                    colors.bloomCore,
+                    colors.bloomGlow,
+                    colors.surfaceBorder
+                ),
+                strokeWidth = 1.4.dp,
+                cornerRadius = 18.dp,
+                durationMillis = 1600
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(16.dp),
-            color = colors.bloomCore,
-            strokeWidth = 2.dp
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = colors.bloomCore,
+            modifier = Modifier
+                .size(16.dp)
+                .graphicsLayer {
+                    scaleX = glowScale
+                    scaleY = glowScale
+                    alpha = pulse
+                }
         )
         Text(
-            text = "Groq 120B đang phân tích & kiểm tra...",
+            text = "Groq 120B đang phân tích",
             style = MaterialTheme.typography.labelMedium,
-            color = colors.accentText
+            color = colors.accentText,
+            fontWeight = FontWeight.Bold
         )
+        AnimatedThreeDotsWave(color = colors.bloomGlow)
     }
 }

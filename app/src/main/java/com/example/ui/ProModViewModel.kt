@@ -1078,11 +1078,7 @@ class AppCoreViewModel(
             return
         }
 
-        val methodReady = when (prefs.executionMethod) {
-            ExecutionMethod.SHIZUKU -> shizukuManager.connectionState.value is ShizukuConnectionState.Connected
-            ExecutionMethod.ADB_WIFI -> true
-            ExecutionMethod.STANDARD_SAF -> bridge.hasPersistedSafGrant(prefs.safTreeUri)
-        }
+        val methodReady = isExecutionReadyForAutoInstall(prefs)
         if (!methodReady) {
             _showModTarSheet.value = true
             return
@@ -1220,6 +1216,7 @@ class AppCoreViewModel(
                     }
                     val result = bridge.extractTarIntoSafTree(tarUri, safUri!!, targetFolderUri)
                     _bridgeActionResult.value = result
+                    _statusBanner.value = result.summary
                     _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {

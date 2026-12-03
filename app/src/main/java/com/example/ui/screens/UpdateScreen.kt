@@ -1,5 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,8 +55,12 @@ import com.example.data.BuiltInModCatalog
 import com.example.data.DownloadState
 import com.example.data.ExecutionMethod
 import com.example.data.UpdateChangelogEntry
+import com.example.ui.components.AnimatedPulseBadge
 import com.example.ui.components.BloomDownloadProgressCard
 import com.example.ui.components.BloomInstallingCard
+import com.example.ui.components.PulsingStatusBeacon
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.shimmerBorder
 import com.example.ui.theme.ProModTheme
 
 @Composable
@@ -66,6 +81,12 @@ fun UpdateScreen(
     val isFix0ZipCached = localFix0ZipAvailable ||
         downloadedPackIds.contains(BuiltInModCatalog.fixUpdate0ZipPack.id) ||
         fix0ZipState is DownloadState.Completed
+    val rawCount = maxOf(downloadedPackIds.size, completedDownloads.size)
+    val animatedCount by animateIntAsState(
+        targetValue = rawCount,
+        animationSpec = tween(420),
+        label = "update_dl_count"
+    )
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -103,19 +124,11 @@ fun UpdateScreen(
                             color = colors.textSecondary
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.accentFill)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "v1.4.0",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.onAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    AnimatedPulseBadge(
+                        text = "v1.5.0",
+                        containerColor = colors.accentFill,
+                        contentColor = colors.onAccent
+                    )
                 }
             }
 
@@ -130,138 +143,168 @@ fun UpdateScreen(
 
             // Fix Update 0.zip Card
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.5.dp, colors.accentFill.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                StaggeredEntrance(index = 0) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.surfaceCard)
+                            .shimmerBorder(
+                                colors = listOf(
+                                    colors.surfaceBorder,
+                                    colors.accentFill.copy(alpha = 0.72f),
+                                    colors.bloomGlow.copy(alpha = 0.7f),
+                                    colors.surfaceBorder
+                                ),
+                                strokeWidth = 1.5.dp,
+                                cornerRadius = 24.dp,
+                                durationMillis = 2800
+                            )
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.accentFill.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Build,
+                                    contentDescription = null,
+                                    tint = colors.accentText
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Fix Lỗi Update • 0.zip",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    PulsingStatusBeacon(
+                                        color = if (isFix0ZipCached) colors.success else colors.accentFill,
+                                        active = true,
+                                        size = 7.dp
+                                    )
+                                }
+                                Text(
+                                    text = if (isFix0ZipCached) {
+                                        "Đã có sẵn 0.zip trên máy • Bấm để tự động cài vào game (${executionMethod.shortBadge})"
+                                    } else {
+                                        "Tải chạy ngầm 0.zip từ MediaFire kèm Bloom 0–100% và tự động cài vào Liên Quân."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isFix0ZipCached) colors.success else colors.textSecondary
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = fix0ZipState is DownloadState.Downloading || fix0ZipState is DownloadState.Resolving,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            BloomDownloadProgressCard(
+                                downloadState = fix0ZipState,
+                                onCancel = { onCancelDownload(BuiltInModCatalog.fixUpdate0ZipPack.id) }
+                            )
+                        }
+
+                        Button(
+                            onClick = onFixUpdateClicked,
+                            enabled = fix0ZipState !is DownloadState.Downloading &&
+                                fix0ZipState !is DownloadState.Resolving,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .height(48.dp)
+                                .testTag("update_fix_0zip_button"),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accentFill,
+                                contentColor = colors.onAccent
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (isFix0ZipCached) Icons.Rounded.Bolt else Icons.Rounded.CloudDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isFix0ZipCached) {
+                                    "Đã có 0.zip • Tự cài ngay vào LQ"
+                                } else {
+                                    "Tải & Fix Update (0.zip)"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                StaggeredEntrance(index = 1) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(colors.surfaceCard)
+                            .border(1.dp, colors.surfaceBorder, RoundedCornerShape(22.dp))
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(CircleShape)
                                 .background(colors.accentFill.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Build,
+                                imageVector = Icons.Rounded.DownloadDone,
                                 contentDescription = null,
                                 tint = colors.accentText
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Fix Lỗi Update • 0.zip",
+                                text = "Trạng thái tệp đã tải",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.Bold
+                                color = colors.textPrimary
                             )
                             Text(
-                                text = if (isFix0ZipCached) {
-                                    "Đã có sẵn 0.zip trên máy • Bấm để tự động cài vào game (${executionMethod.shortBadge})"
+                                text = if (animatedCount == 0) {
+                                    "Chưa có tệp nào được tải xuống trong phiên này."
                                 } else {
-                                    "Tải chạy ngầm 0.zip từ MediaFire kèm Bloom 0–100% và tự động cài vào Liên Quân."
+                                    "Đã tải $animatedCount gói mod vào thư mục Downloads/ProModSkin."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isFix0ZipCached) colors.success else colors.textSecondary
+                                color = if (animatedCount == 0) colors.textSecondary else colors.success
                             )
                         }
                     }
-
-                    if (fix0ZipState is DownloadState.Downloading || fix0ZipState is DownloadState.Resolving) {
-                        BloomDownloadProgressCard(
-                            downloadState = fix0ZipState,
-                            onCancel = { onCancelDownload(BuiltInModCatalog.fixUpdate0ZipPack.id) }
-                        )
-                    }
-
-                    Button(
-                        onClick = onFixUpdateClicked,
-                        enabled = fix0ZipState !is DownloadState.Downloading &&
-                            fix0ZipState !is DownloadState.Resolving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .height(48.dp)
-                            .testTag("update_fix_0zip_button"),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.accentFill,
-                            contentColor = colors.onAccent
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (isFix0ZipCached) Icons.Rounded.Bolt else Icons.Rounded.CloudDownload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isFix0ZipCached) {
-                                "Đã có 0.zip • Tự cài ngay vào LQ"
-                            } else {
-                                "Tải & Fix Update (0.zip)"
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
             }
 
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(colors.surfaceCard)
-                        .border(1.dp, colors.surfaceBorder, RoundedCornerShape(22.dp))
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(colors.accentFill.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DownloadDone,
-                            contentDescription = null,
-                            tint = colors.accentText
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Trạng thái tệp đã tải",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
-                        )
-                        val count = maxOf(downloadedPackIds.size, completedDownloads.size)
-                        Text(
-                            text = if (count == 0) {
-                                "Chưa có tệp nào được tải xuống trong phiên này."
-                            } else {
-                                "Đã tải $count gói mod vào thư mục Downloads/ProModSkin."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (count == 0) colors.textSecondary else colors.success
-                        )
-                    }
+            itemsIndexed(entries, key = { _, it -> it.version }) { idx, entry ->
+                StaggeredEntrance(index = 2 + idx) {
+                    ChangelogCard(entry = entry)
                 }
-            }
-
-            items(entries, key = { it.version }) { entry ->
-                ChangelogCard(entry = entry)
             }
         }
     }

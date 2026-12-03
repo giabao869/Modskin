@@ -246,9 +246,21 @@ object BuiltInModCatalog {
 
     val changelogEntries: List<UpdateChangelogEntry> = listOf(
         UpdateChangelogEntry(
+            version = "v1.5.0",
+            date = "03/12/2026",
+            badge = "Cực xịn",
+            title = "Siêu nâng cấp Animation, Hiệu ứng Aurora & Sửa toàn bộ lỗi",
+            highlights = listOf(
+                "Hiệu ứng nền Aurora chuyển động mượt mà cùng chuyển đổi Giao diện Đen / Sáng mượt theo thời gian thực.",
+                "Nâng cấp toàn diện vật lý chạm nảy Spring, viền sáng quét Shimmer Border và thẻ xuất hiện tuần tự trên cả 5 màn hình.",
+                "Nâng cấp vòng Bloom 0–100% đa tầng phát sáng kèm quỹ đạo xoay, vệt quét Specular và hạt lấp lánh.",
+                "Kiểm tra & sửa triệt để lỗi kiểm thử, cảnh báo biên dịch, an toàn WebView MediaFire và logic kết nối ADB/SAF."
+            )
+        ),
+        UpdateChangelogEntry(
             version = "v1.4.0",
             date = "03/12/2026",
-            badge = "Mới nhất",
+            badge = "Trước đó",
             title = "Trợ lý AI Groq 120B, Đăng ký/Đăng nhập & Auto-cài thông minh",
             highlights = listOf(
                 "Tích hợp Trợ lý AI Groq 120B (openai/gpt-oss-120b) hỗ trợ Kiểm tra máy, Sửa lỗi chi tiết và Hướng dẫn người mới từng bước.",

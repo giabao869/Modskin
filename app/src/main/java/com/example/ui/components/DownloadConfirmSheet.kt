@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.example.R
 import com.example.data.DownloadState
 import com.example.data.ModCategoryKey
@@ -321,8 +322,10 @@ fun DownloadConfirmBottomSheet(
                                 if (onDirectDownloadResolved != null) {
                                     showWebViewResolver = true
                                 } else {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadState.fallbackUrl))
-                                    context.startActivity(intent)
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, downloadState.fallbackUrl.toUri())
+                                        context.startActivity(intent)
+                                    }
                                 }
                             },
                             modifier = Modifier

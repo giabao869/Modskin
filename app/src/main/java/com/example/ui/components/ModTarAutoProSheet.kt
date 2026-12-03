@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -298,11 +299,13 @@ fun ModTarAutoProSheet(
             ) {
                 TextButton(
                     onClick = {
-                        val intent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse(LqEnvironmentBridge.MOD_TAR_MEDIAFIRE_URL)
-                        )
-                        context.startActivity(intent)
+                        runCatching {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                LqEnvironmentBridge.MOD_TAR_MEDIAFIRE_URL.toUri()
+                            )
+                            context.startActivity(intent)
+                        }
                     }
                 ) {
                     Icon(
@@ -495,7 +498,7 @@ fun MediaFireWebResolverDialog(
                                 onClick = {
                                     runCatching {
                                         context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl))
+                                            Intent(Intent.ACTION_VIEW, pageUrl.toUri())
                                         )
                                     }
                                 },
@@ -533,7 +536,6 @@ fun MediaFireWebResolverDialog(
                                         mediaPlaybackRequiresUserGesture = true
                                         allowFileAccess = false
                                         allowContentAccess = false
-                                        databaseEnabled = false
                                         cacheMode = WebSettings.LOAD_DEFAULT
                                     }
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

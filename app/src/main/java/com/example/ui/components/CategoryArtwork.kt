@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -9,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ModCategoryKey
 import com.example.ui.theme.CircleActionBg
 import com.example.ui.theme.CircleActionIcon
+import kotlin.math.abs
 
 @Composable
 fun CircularArrowBadge(
@@ -55,6 +63,17 @@ fun HeroMosaicBackground(
     tileColor: Color = Color.White,
     fadeColor: Color = Color(0xFF25263B)
 ) {
+    val infinite = rememberInfiniteTransition(label = "hero_mosaic_shimmer")
+    val wave by infinite.animateFloat(
+        initialValue = -0.3f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "hero_mosaic_wave"
+    )
+
     Canvas(modifier = modifier) {
         val tileSize = 18.dp.toPx()
         val gap = 6.dp.toPx()
@@ -69,7 +88,9 @@ fun HeroMosaicBackground(
                 val x = startX + c * step
                 val y = 6.dp.toPx() + r * step
                 val horizontalFactor = (c.toFloat() / cols.coerceAtLeast(1)).coerceIn(0f, 1f)
-                val alpha = 0.04f + horizontalFactor * 0.09f
+                val diagPos = (horizontalFactor * 0.7f) + ((r.toFloat() / rows.coerceAtLeast(1)) * 0.3f)
+                val waveBoost = (1f - (abs(diagPos - wave) / 0.28f)).coerceIn(0f, 1f)
+                val alpha = 0.04f + horizontalFactor * 0.08f + waveBoost * 0.07f
                 drawRoundRect(
                     color = tileColor.copy(alpha = alpha),
                     topLeft = Offset(x, y),

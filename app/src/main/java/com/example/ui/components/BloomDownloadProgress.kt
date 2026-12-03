@@ -12,17 +12,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -111,6 +109,15 @@ fun BloomDownloadProgressCard(
         ),
         label = "bloom_shimmer"
     )
+    val orbitAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bloom_orbit_angle"
+    )
 
     val isIndeterminate = downloadState is DownloadState.Resolving ||
         (downloadState is DownloadState.Downloading && downloadState.progressPercent < 0)
@@ -120,7 +127,17 @@ fun BloomDownloadProgressCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(colors.surfaceElevated)
-            .border(1.dp, colors.bloomCore.copy(alpha = 0.34f * pulse), RoundedCornerShape(22.dp))
+            .shimmerBorder(
+                colors = listOf(
+                    colors.surfaceBorder,
+                    colors.bloomCore.copy(alpha = 0.75f * pulse),
+                    colors.bloomGlow.copy(alpha = 0.85f),
+                    colors.surfaceBorder
+                ),
+                strokeWidth = 1.2.dp,
+                cornerRadius = 22.dp,
+                durationMillis = 2200
+            )
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -129,29 +146,45 @@ fun BloomDownloadProgressCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Circular 0-100% Bloom Ring
+            // Circular 0-100% Bloom Ring with counter-rotating orbital dashed halo
             Box(
-                modifier = Modifier.size(84.dp),
+                modifier = Modifier.size(88.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
-                    val radius = (size.minDimension / 2f) - 10.dp.toPx()
+                    val outerOrbitRadius = (size.minDimension / 2f) - 3.dp.toPx()
+                    val radius = (size.minDimension / 2f) - 11.dp.toPx()
                     val strokePx = 7.dp.toPx()
 
                     // Soft radial bloom halo behind ring
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                colors.bloomGlow.copy(alpha = 0.24f * pulse),
-                                colors.bloomCore.copy(alpha = 0.10f * pulse),
+                                colors.bloomGlow.copy(alpha = 0.28f * pulse),
+                                colors.bloomCore.copy(alpha = 0.12f * pulse),
                                 Color.Transparent
                             ),
                             center = center,
-                            radius = size.minDimension * 0.62f
+                            radius = size.minDimension * 0.65f
                         ),
                         center = center,
-                        radius = size.minDimension * 0.62f
+                        radius = size.minDimension * 0.65f
+                    )
+
+                    // Outer dashed orbital arc rotating counter-clockwise
+                    drawArc(
+                        color = colors.bloomGlow.copy(alpha = 0.42f * pulse),
+                        startAngle = -orbitAngle,
+                        sweepAngle = 260f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - outerOrbitRadius, center.y - outerOrbitRadius),
+                        size = Size(outerOrbitRadius * 2f, outerOrbitRadius * 2f),
+                        style = Stroke(
+                            width = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                        )
                     )
 
                     // Track circle
@@ -168,14 +201,14 @@ fun BloomDownloadProgressCard(
                         (360f * smoothFraction).coerceIn(2f, 360f)
                     }
                     val activeStart = if (isIndeterminate) {
-                        startAngle + (shimmerSweep * 280f)
+                        startAngle + orbitAngle
                     } else {
                         startAngle
                     }
 
                     // Outer bloom blur stroke
                     drawArc(
-                        color = colors.bloomGlow.copy(alpha = 0.36f * pulse),
+                        color = colors.bloomGlow.copy(alpha = 0.40f * pulse),
                         startAngle = activeStart,
                         sweepAngle = sweep,
                         useCenter = false,
@@ -203,7 +236,7 @@ fun BloomDownloadProgressCard(
                         style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
 
-                    // Leading bloom orb on tip
+                    // Leading bloom orb on tip + trailing sparkle particle
                     val tipDeg = (activeStart + sweep) * (PI / 180.0)
                     val tip = Offset(
                         x = center.x + (cos(tipDeg) * radius).toFloat(),
@@ -213,19 +246,30 @@ fun BloomDownloadProgressCard(
                         brush = Brush.radialGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = 0.95f),
-                                colors.bloomGlow.copy(alpha = 0.72f),
+                                colors.bloomGlow.copy(alpha = 0.78f),
                                 Color.Transparent
                             ),
                             center = tip,
-                            radius = 12.dp.toPx() * pulse
+                            radius = 13.dp.toPx() * pulse
                         ),
                         center = tip,
-                        radius = 12.dp.toPx() * pulse
+                        radius = 13.dp.toPx() * pulse
                     )
                     drawCircle(
                         color = Color.White,
-                        radius = 3.2.dp.toPx(),
+                        radius = 3.4.dp.toPx(),
                         center = tip
+                    )
+
+                    val orbitSparkDeg = (orbitAngle * 1.4f) * (PI / 180.0)
+                    val orbitSpark = Offset(
+                        x = center.x + (cos(orbitSparkDeg) * outerOrbitRadius).toFloat(),
+                        y = center.y + (sin(orbitSparkDeg) * outerOrbitRadius).toFloat()
+                    )
+                    drawCircle(
+                        color = colors.bloomGlow.copy(alpha = 0.85f),
+                        radius = 2.2.dp.toPx(),
+                        center = orbitSpark
                     )
                 }
 
@@ -243,17 +287,27 @@ fun BloomDownloadProgressCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = when (downloadState) {
-                        is DownloadState.Resolving -> "Đang lấy link trực tiếp..."
-                        is DownloadState.Downloading -> "Đang tải chạy ngầm"
-                        is DownloadState.Completed -> "Hoàn tất 100%"
-                        else -> "Sẵn sàng"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accentText,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PulsingStatusBeacon(
+                        color = colors.bloomCore,
+                        active = true,
+                        size = 7.dp
+                    )
+                    Text(
+                        text = when (downloadState) {
+                            is DownloadState.Resolving -> "Đang lấy link trực tiếp..."
+                            is DownloadState.Downloading -> "Đang tải chạy ngầm"
+                            is DownloadState.Completed -> "Hoàn tất 100%"
+                            else -> "Sẵn sàng"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accentText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
                 val fileLabel = when (downloadState) {
                     is DownloadState.Resolving -> downloadState.fileName
@@ -298,11 +352,11 @@ fun BloomDownloadProgressCard(
             }
         }
 
-        // Linear Bloom Progress Bar
+        // Linear Bloom Progress Bar with specular shine sweep
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .height(16.dp)
         ) {
             val barH = 8.dp.toPx()
             val yTop = (size.height - barH) / 2f
@@ -330,20 +384,20 @@ fun BloomDownloadProgressCard(
             drawRoundRect(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
-                        colors.bloomCore.copy(alpha = 0.25f * pulse),
-                        colors.bloomGlow.copy(alpha = 0.45f * pulse)
+                        colors.bloomCore.copy(alpha = 0.28f * pulse),
+                        colors.bloomGlow.copy(alpha = 0.50f * pulse)
                     ),
                     startX = startX,
                     endX = startX + fillWidth
                 ),
-                topLeft = Offset(startX, yTop - 3.dp.toPx()),
-                size = Size(fillWidth, barH + 6.dp.toPx()),
+                topLeft = Offset(startX, yTop - 3.5.dp.toPx()),
+                size = Size(fillWidth, barH + 7.dp.toPx()),
                 cornerRadius = CornerRadius(barH, barH)
             )
 
             drawRoundRect(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(colors.bloomCore, colors.accentFill),
+                    colors = listOf(colors.bloomCore, colors.bloomGlow, colors.accentFill),
                     startX = startX,
                     endX = startX + fillWidth
                 ),
@@ -352,19 +406,39 @@ fun BloomDownloadProgressCard(
                 cornerRadius = corner
             )
 
+            // Specular highlight sweeping across filled bar
+            if (fillWidth > 24.dp.toPx()) {
+                val shineW = (fillWidth * 0.35f).coerceAtMost(72.dp.toPx())
+                val shineX = startX + ((shimmerSweep.coerceIn(0f, 1f)) * (fillWidth - shineW)).coerceAtLeast(0f)
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.55f),
+                            Color.Transparent
+                        ),
+                        startX = shineX,
+                        endX = shineX + shineW
+                    ),
+                    topLeft = Offset(shineX, yTop),
+                    size = Size(shineW, barH),
+                    cornerRadius = corner
+                )
+            }
+
             val tipOffset = Offset((startX + fillWidth).coerceIn(0f, size.width), size.height / 2f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.9f),
-                        colors.bloomGlow.copy(alpha = 0.65f),
+                        Color.White.copy(alpha = 0.95f),
+                        colors.bloomGlow.copy(alpha = 0.7f),
                         Color.Transparent
                     ),
                     center = tipOffset,
-                    radius = 10.dp.toPx() * pulse
+                    radius = 11.dp.toPx() * pulse
                 ),
                 center = tipOffset,
-                radius = 10.dp.toPx() * pulse
+                radius = 11.dp.toPx() * pulse
             )
         }
 
@@ -438,8 +512,17 @@ fun FloatingBackgroundDownloadBanner(
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(colors.surfaceCard.copy(alpha = 0.96f))
-            .border(1.dp, colors.bloomCore.copy(alpha = 0.45f * pulse), RoundedCornerShape(20.dp))
-            .clickable(onClick = onTapBanner)
+            .shimmerBorder(
+                colors = listOf(
+                    colors.surfaceBorder,
+                    colors.bloomCore.copy(alpha = 0.8f),
+                    colors.surfaceBorder
+                ),
+                strokeWidth = 1.2.dp,
+                cornerRadius = 20.dp,
+                durationMillis = 2000
+            )
+            .bouncyClickable(pressedScale = 0.98f, onClick = onTapBanner)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -453,9 +536,9 @@ fun FloatingBackgroundDownloadBanner(
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(colors.bloomGlow.copy(alpha = 0.25f * pulse), Color.Transparent),
+                        colors = listOf(colors.bloomGlow.copy(alpha = 0.30f * pulse), Color.Transparent),
                         center = center,
-                        radius = size.minDimension * 0.6f
+                        radius = size.minDimension * 0.62f
                     )
                 )
                 drawCircle(
@@ -464,7 +547,10 @@ fun FloatingBackgroundDownloadBanner(
                     style = Stroke(width = 3.5.dp.toPx())
                 )
                 drawArc(
-                    color = colors.bloomCore,
+                    brush = Brush.sweepGradient(
+                        colors = listOf(colors.bloomCore, colors.bloomGlow, colors.bloomCore),
+                        center = center
+                    ),
                     startAngle = -90f,
                     sweepAngle = (360f * smoothFraction).coerceIn(8f, 360f),
                     useCenter = false,
@@ -566,7 +652,17 @@ fun BloomInstallingCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(colors.surfaceCard)
-            .border(1.5.dp, colors.bloomCore.copy(alpha = 0.55f * pulse), RoundedCornerShape(22.dp))
+            .shimmerBorder(
+                colors = listOf(
+                    colors.surfaceBorder,
+                    colors.bloomCore,
+                    colors.bloomGlow,
+                    colors.surfaceBorder
+                ),
+                strokeWidth = 1.5.dp,
+                cornerRadius = 22.dp,
+                durationMillis = 1900
+            )
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -576,17 +672,18 @@ fun BloomInstallingCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(50.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val radius = (size.minDimension / 2f) - 5.dp.toPx()
+                    val innerRadius = radius - 6.dp.toPx()
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(colors.bloomGlow.copy(alpha = 0.3f * pulse), Color.Transparent),
+                            colors = listOf(colors.bloomGlow.copy(alpha = 0.34f * pulse), Color.Transparent),
                             center = center,
-                            radius = size.minDimension * 0.65f
+                            radius = size.minDimension * 0.68f
                         )
                     )
                     drawCircle(
@@ -603,15 +700,35 @@ fun BloomInstallingCard(
                         size = Size(radius * 2f, radius * 2f),
                         style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
                     )
+                    // Inner counter-rotating arc
+                    drawArc(
+                        color = colors.bloomGlow.copy(alpha = 0.78f),
+                        startAngle = 90f - sweep * 360f,
+                        sweepAngle = 110f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - innerRadius, center.y - innerRadius),
+                        size = Size(innerRadius * 2f, innerRadius * 2f),
+                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Đang tự động cài vào Liên Quân ($executionBadge)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accentText,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PulsingStatusBeacon(
+                        color = colors.bloomCore,
+                        active = true,
+                        size = 7.dp
+                    )
+                    Text(
+                        text = "Đang tự động cài vào Liên Quân ($executionBadge)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accentText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Text(
                     text = targetTitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -624,7 +741,7 @@ fun BloomInstallingCard(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(10.dp)
         ) {
             val barH = 6.dp.toPx()
             val yTop = (size.height - barH) / 2f
@@ -634,11 +751,22 @@ fun BloomInstallingCard(
                 size = Size(size.width, barH),
                 cornerRadius = CornerRadius(barH / 2f, barH / 2f)
             )
-            val segW = size.width * 0.4f
+            val segW = size.width * 0.42f
             val startX = (sweep * (size.width - segW)).coerceAtLeast(0f)
+            // Bloom shadow under sliding beam
             drawRoundRect(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(colors.bloomCore, colors.bloomGlow),
+                    colors = listOf(Color.Transparent, colors.bloomGlow.copy(alpha = 0.5f * pulse), Color.Transparent),
+                    startX = startX,
+                    endX = startX + segW
+                ),
+                topLeft = Offset(startX, yTop - 2.dp.toPx()),
+                size = Size(segW, barH + 4.dp.toPx()),
+                cornerRadius = CornerRadius(barH, barH)
+            )
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(colors.bloomCore, colors.bloomGlow, colors.accentFill),
                     startX = startX,
                     endX = startX + segW
                 ),

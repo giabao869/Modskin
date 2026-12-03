@@ -6,16 +6,11 @@
     <string name="tab_ai">AI 120B</string>
     <string name="tab_update">Update</string>
     <string name="tab_settings">Cài đặt</string>
-    <string name="filter_all">Tất cả</string>
-    <string name="filter_skin_lq">Skin Tướng</string>
-    <string name="filter_community">Cộng đồng</string>
     <string name="confirm_download_title">Xác nhận tải về máy</string>
     <string name="confirm_download_cta">Xác nhận tải</string>
     <string name="cancel">Hủy</string>
-    <string name="retry">Thử lại</string>
     <string name="open_in_browser">Mở trình duyệt</string>
     <string name="sign_in_google">Đồng bộ Google (Tuỳ chọn)</string>
     <string name="auth_login">Đăng nhập</string>
     <string name="auth_register">Đăng ký</string>
-    <string name="sign_out">Đăng xuất</string>
 </resources>
