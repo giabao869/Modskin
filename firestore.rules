@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSavedMod(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.category in [
+               'SKIN_CO_BAN',
+               'SKIN_AN_TOAN',
+               'GOI_SKIN',
+               'SKIN_SANG_TAO',
+               'TUY_BIEN_BAN_DO',
+               'SKIN_NANG_CAO',
+               'SKIN_THAP_CAM'
+             ] &&
+             data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 500 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 150 &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+             data.downloaded is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.notifyOnComplete is bool &&
+             data.autoResolveDirectLink is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/saved_mods/{modId} {
+      allow get: if isOwner(userId) && isValidId(modId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(modId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'category', 'downloadUrl', 'fileName', 'downloaded', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'category', 'downloadUrl', 'fileName', 'note', 'downloaded', 'createdAt', 'updatedAt']) &&
+                       isValidSavedMod(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(modId) &&
+                       isValidSavedMod(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'downloadUrl', 'fileName', 'note', 'downloaded', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(modId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(settingId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       incoming().keys().hasAll(['userId', 'notifyOnComplete', 'autoResolveDirectLink', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'notifyOnComplete', 'autoResolveDirectLink', 'createdAt', 'updatedAt']) &&
+                       isValidUserSettings(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       isValidUserSettings(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['notifyOnComplete', 'autoResolveDirectLink', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+  }
+}

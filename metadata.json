@@ -1,0 +1,6 @@
+{
+  "name": "Pro Mod Skin",
+  "description": "Ứng dụng quản lý và tải gói mod skin với 3 tab Mod Skin LQ, Update và Cài đặt tài khoản.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

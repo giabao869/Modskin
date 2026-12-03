@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "SavedMod": {
+      "title": "SavedMod",
+      "description": "A user-bookmarked or custom skin mod download entry scoped to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the skin mod."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "SKIN_CO_BAN",
+            "SKIN_AN_TOAN",
+            "GOI_SKIN",
+            "SKIN_SANG_TAO",
+            "TUY_BIEN_BAN_DO",
+            "SKIN_NANG_CAO",
+            "SKIN_THAP_CAM"
+          ],
+          "description": "Mod skin category identifier."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "description": "Source URL for downloading the mod package."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Target zip filename saved to device."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short note about the mod."
+        },
+        "downloaded": {
+          "type": "boolean",
+          "description": "Whether the user has downloaded this mod package."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "downloadUrl",
+        "fileName",
+        "downloaded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user application preferences for Pro Mod Skin.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "notifyOnComplete": {
+          "type": "boolean",
+          "description": "Show confirmation feedback when a skin zip finishes downloading."
+        },
+        "autoResolveDirectLink": {
+          "type": "boolean",
+          "description": "Automatically resolve MediaFire direct download links inside the app."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "notifyOnComplete",
+        "autoResolveDirectLink",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/saved_mods/{modId}": {
+      "schema": {
+        "$ref": "#/entities/SavedMod"
+      },
+      "description": "User-scoped collection of saved or custom mod skin download entries."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/UserSettings"
+      },
+      "description": "User-scoped preference documents."
+    }
+  }
+}
