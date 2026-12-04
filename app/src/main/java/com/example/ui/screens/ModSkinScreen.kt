@@ -89,6 +89,7 @@ import com.example.ui.components.BloomDownloadProgressCard
 import com.example.ui.components.BloomInstallingCard
 import com.example.ui.components.CategoryLineArtwork
 import com.example.ui.components.HeroMosaicBackground
+import com.example.ui.components.InlineDownloadErrorCard
 import com.example.ui.components.PulsingStatusBeacon
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.bouncyClickable
@@ -112,6 +113,7 @@ fun ModSkinScreen(
     onOpenCategory: (ModCategoryKey) -> Unit,
     onCloseCategory: () -> Unit,
     onTapPackForDownload: (SkinPackItem) -> Unit,
+    onVerifyPackDownload: (SkinPackItem) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
     onCancelDownload: (String) -> Unit,
     onFixSkinResourcesClicked: () -> Unit,
@@ -149,6 +151,7 @@ fun ModSkinScreen(
                 onSelectFilter = onSelectFilter,
                 onOpenCategory = onOpenCategory,
                 onQuickOpenFeaturedPack = onTapPackForDownload,
+                onVerifyPackDownload = onVerifyPackDownload,
                 onFixSkinResourcesClicked = onFixSkinResourcesClicked,
                 onCancelDownload = onCancelDownload,
                 onOpenExecutionSettings = onNavigateToSettings
@@ -167,6 +170,7 @@ fun ModSkinScreen(
                 isPackDownloadedLocally = isPackDownloadedLocally,
                 onBack = onCloseCategory,
                 onTapPack = onTapPackForDownload,
+                onVerifyPackDownload = onVerifyPackDownload,
                 onInjectPack = onInjectPack,
                 onCancelDownload = onCancelDownload,
                 onSaveCustomMod = { title, fileName, url, note ->
@@ -192,6 +196,7 @@ private fun ModSkinOverviewGrid(
     onSelectFilter: (ModCategoryFilter) -> Unit,
     onOpenCategory: (ModCategoryKey) -> Unit,
     onQuickOpenFeaturedPack: (SkinPackItem) -> Unit,
+    onVerifyPackDownload: (SkinPackItem) -> Unit,
     onFixSkinResourcesClicked: () -> Unit,
     onCancelDownload: (String) -> Unit,
     onOpenExecutionSettings: () -> Unit
@@ -208,7 +213,7 @@ private fun ModSkinOverviewGrid(
         visibleCategories.filterNot { it.isHero }
     }
     val gridPairs = remember(gridCategories) { gridCategories.chunked(2) }
-    val featuredPack = builtInPacks.firstOrNull { it.category == ModCategoryKey.SKIN_CO_BAN }
+    val featuredPack = builtInPacks.firstOrNull { it.category == ModCategoryKey.SKIN_CHE }
     val resourcesState = downloadStates[BuiltInModCatalog.fixSkinResourcesPack.id] ?: DownloadState.Idle
     val isResourcesCached = localResourcesZipAvailable ||
         downloadedPackIds.contains(BuiltInModCatalog.fixSkinResourcesPack.id) ||
@@ -409,6 +414,13 @@ private fun ModSkinOverviewGrid(
                             onCancel = { onCancelDownload(BuiltInModCatalog.fixSkinResourcesPack.id) }
                         )
                     }
+                    if (resourcesState is DownloadState.Error) {
+                        InlineDownloadErrorCard(
+                            error = resourcesState,
+                            onRetryDirect = onFixSkinResourcesClicked,
+                            onOpenWebVerify = { onVerifyPackDownload(BuiltInModCatalog.fixSkinResourcesPack) }
+                        )
+                    }
                     }
                 }
             }
@@ -427,6 +439,7 @@ private fun ModSkinOverviewGrid(
                             featuredDownloadState = featuredPack?.let { downloadStates[it.id] } ?: DownloadState.Idle,
                             onOpenCategory = { onOpenCategory(heroCategory) },
                             onQuickTapPack = { pack -> onQuickOpenFeaturedPack(pack) },
+                            onVerifyPack = { pack -> onVerifyPackDownload(pack) },
                             onCancelFeatured = {
                                 if (featuredPack != null) onCancelDownload(featuredPack.id)
                             }
@@ -466,6 +479,7 @@ private fun ModernHeroSpotlightCard(
     featuredDownloadState: DownloadState,
     onOpenCategory: () -> Unit,
     onQuickTapPack: (SkinPackItem) -> Unit,
+    onVerifyPack: (SkinPackItem) -> Unit,
     onCancelFeatured: () -> Unit
 ) {
     val colors = ProModTheme.colors
@@ -672,6 +686,14 @@ private fun ModernHeroSpotlightCard(
                         onCancel = onCancelFeatured
                     )
                 }
+
+                if (featuredDownloadState is DownloadState.Error) {
+                    InlineDownloadErrorCard(
+                        error = featuredDownloadState,
+                        onRetryDirect = { onQuickTapPack(featuredPack) },
+                        onOpenWebVerify = { onVerifyPack(featuredPack) }
+                    )
+                }
             }
         }
     }
@@ -805,6 +827,7 @@ private fun ModCategoryDetailScreen(
     isPackDownloadedLocally: (SkinPackItem) -> Boolean,
     onBack: () -> Unit,
     onTapPack: (SkinPackItem) -> Unit,
+    onVerifyPackDownload: (SkinPackItem) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
     onCancelDownload: (String) -> Unit,
     onSaveCustomMod: (title: String, fileName: String, url: String, note: String?) -> Unit,
@@ -973,6 +996,7 @@ private fun ModCategoryDetailScreen(
                         downloadState = dlState,
                         isCompleted = isDone,
                         onClick = { onTapPack(pack) },
+                        onVerify = { onVerifyPackDownload(pack) },
                         onInject = { onInjectPack(pack) },
                         onCancelDownload = { onCancelDownload(pack.id) },
                         onDelete = if (pack.isUserCustom) {
@@ -1004,6 +1028,7 @@ private fun SkinPackRowCard(
     downloadState: DownloadState,
     isCompleted: Boolean,
     onClick: () -> Unit,
+    onVerify: () -> Unit,
     onInject: () -> Unit,
     onCancelDownload: () -> Unit,
     onDelete: (() -> Unit)?
@@ -1104,6 +1129,12 @@ private fun SkinPackRowCard(
             BloomDownloadProgressCard(
                 downloadState = downloadState,
                 onCancel = onCancelDownload
+            )
+        } else if (downloadState is DownloadState.Error) {
+            InlineDownloadErrorCard(
+                error = downloadState,
+                onRetryDirect = onClick,
+                onOpenWebVerify = onVerify
             )
         } else if (isCompleted) {
             Button(

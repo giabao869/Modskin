@@ -13,4 +13,6 @@ interface IShizukuFileService {
     boolean deletePath(String targetPath) = 6;
     int extractTarFromPath(String tarFilePath, String destDirPath) = 7;
     int extractTarFromFd(in ParcelFileDescriptor pfd, String destDirPath) = 8;
+    String extractArchiveFromPathDetailed(String archivePath, String destDirPath, boolean cleanModDirsFirst) = 9;
+    String extractArchiveFromFdDetailed(in ParcelFileDescriptor pfd, String destDirPath, boolean cleanModDirsFirst) = 10;
 }

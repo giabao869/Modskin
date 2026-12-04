@@ -58,6 +58,7 @@ import com.example.data.UpdateChangelogEntry
 import com.example.ui.components.AnimatedPulseBadge
 import com.example.ui.components.BloomDownloadProgressCard
 import com.example.ui.components.BloomInstallingCard
+import com.example.ui.components.InlineDownloadErrorCard
 import com.example.ui.components.PulsingStatusBeacon
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.shimmerBorder
@@ -71,6 +72,7 @@ fun UpdateScreen(
     localFix0ZipAvailable: Boolean,
     installingPackTitle: String?,
     onFixUpdateClicked: () -> Unit,
+    onVerify0Zip: () -> Unit,
     onCancelDownload: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -219,6 +221,14 @@ fun UpdateScreen(
                             BloomDownloadProgressCard(
                                 downloadState = fix0ZipState,
                                 onCancel = { onCancelDownload(BuiltInModCatalog.fixUpdate0ZipPack.id) }
+                            )
+                        }
+
+                        if (fix0ZipState is DownloadState.Error) {
+                            InlineDownloadErrorCard(
+                                error = fix0ZipState,
+                                onRetryDirect = onFixUpdateClicked,
+                                onOpenWebVerify = onVerify0Zip
                             )
                         }
 

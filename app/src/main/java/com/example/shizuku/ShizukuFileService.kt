@@ -2,12 +2,10 @@ package com.example.shizuku
 
 import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
+import com.example.data.ArchiveExtractionResult
 import com.example.data.TarStreamExtractor
-import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.util.zip.ZipInputStream
 import kotlin.system.exitProcess
 import org.json.JSONArray
 import org.json.JSONObject
@@ -96,44 +94,12 @@ class ShizukuFileService : IShizukuFileService.Stub() {
         if (zipFilePath.isNullOrBlank() || destDirPath.isNullOrBlank()) return -1
         val zipFile = File(zipFilePath)
         if (!zipFile.exists() || !zipFile.isFile) return -1
-
         val destDir = File(destDirPath)
-        if (!destDir.exists() && !destDir.mkdirs()) return -2
-
-        return try {
-            val canonicalDest = destDir.canonicalPath
-            var extractedCount = 0
-            val buffer = ByteArray(16384)
-            ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    val cleanName = entry.name.trim('/').replace('\\', '/')
-                    if (cleanName.isNotEmpty() && !cleanName.contains("..")) {
-                        val outFile = File(destDir, cleanName)
-                        val canonicalOut = outFile.canonicalPath
-                        if (canonicalOut.startsWith(canonicalDest + File.separator) || canonicalOut == canonicalDest) {
-                            if (entry.isDirectory) {
-                                outFile.mkdirs()
-                            } else {
-                                outFile.parentFile?.mkdirs()
-                                FileOutputStream(outFile).use { fos ->
-                                    var read = zis.read(buffer)
-                                    while (read >= 0) {
-                                        fos.write(buffer, 0, read)
-                                        read = zis.read(buffer)
-                                    }
-                                }
-                                extractedCount++
-                            }
-                        }
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
-                }
-            }
-            extractedCount
-        } catch (_: Throwable) {
-            -2
+        val res = TarStreamExtractor.extractArchiveFileDetailed(zipFile, destDir, destDirPath)
+        return when {
+            res.success -> res.extractedFiles
+            res.errorMessage != null -> -2
+            else -> 0
         }
     }
 
@@ -142,12 +108,11 @@ class ShizukuFileService : IShizukuFileService.Stub() {
         val tarFile = File(tarFilePath)
         if (!tarFile.exists() || !tarFile.isFile) return -1
         val destDir = File(destDirPath)
-        return try {
-            FileInputStream(tarFile).use { fis ->
-                TarStreamExtractor.extractStreamToDirectory(fis, destDir)
-            }
-        } catch (_: Throwable) {
-            -2
+        val res = TarStreamExtractor.extractArchiveFileDetailed(tarFile, destDir, destDirPath)
+        return when {
+            res.success -> res.extractedFiles
+            res.errorMessage != null -> -2
+            else -> 0
         }
     }
 
@@ -157,12 +122,171 @@ class ShizukuFileService : IShizukuFileService.Stub() {
         return try {
             pfd.use { descriptor ->
                 FileInputStream(descriptor.fileDescriptor).use { fis ->
-                    TarStreamExtractor.extractStreamToDirectory(fis, destDir)
+                    val res = TarStreamExtractor.extractArchiveStreamDetailed(fis, destDir, destDirPath)
+                    if (res.success) res.extractedFiles else -2
                 }
             }
         } catch (_: Throwable) {
             -2
         }
+    }
+
+    override fun extractArchiveFromPathDetailed(
+        archivePath: String?,
+        destDirPath: String?,
+        cleanModDirsFirst: Boolean
+    ): String {
+        if (archivePath.isNullOrBlank() || destDirPath.isNullOrBlank()) {
+            return formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = "Đường dẫn tệp hoặc thư mục đích trống."
+                )
+            )
+        }
+        val archiveFile = File(archivePath)
+        if (!archiveFile.exists() || !archiveFile.isFile || archiveFile.length() <= 0L) {
+            return formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = "Không tìm thấy tệp hoặc tệp bị rỗng tại: $archivePath"
+                )
+            )
+        }
+        val destDir = File(destDirPath)
+        if (!destDir.exists() && !destDir.mkdirs()) {
+            return formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = "Không thể tạo thư mục đích: $destDirPath"
+                )
+            )
+        }
+
+        val usable = destDir.usableSpace
+        if (usable in 1L until (archiveFile.length() / 2L)) {
+            val needMb = (archiveFile.length() / (1024L * 1024L))
+            val freeMb = usable / (1024L * 1024L)
+            return formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = "Bộ nhớ máy không đủ để giải nén (cần tối thiểu ~${needMb} MB, hiện còn ${freeMb} MB trống)."
+                )
+            )
+        }
+
+        var cleanedCount = 0
+        if (cleanModDirsFirst) {
+            cleanedCount = deleteMatchingSubdirs(
+                destDirPath,
+                arrayOf("Cache", "Temp", "ShaderCache", "CustomSkin", "Mod")
+            )
+        }
+
+        val res = TarStreamExtractor.extractArchiveFileDetailed(archiveFile, destDir, destDirPath)
+        val extraLogs = if (cleanedCount > 0) {
+            listOf("Đã dọn $cleanedCount thư mục mod/cache cũ trước khi giải nén.") + res.sampleLogs
+        } else {
+            res.sampleLogs
+        }
+        return formatExtractionJson(res.copy(sampleLogs = extraLogs))
+    }
+
+    override fun extractArchiveFromFdDetailed(
+        pfd: ParcelFileDescriptor?,
+        destDirPath: String?,
+        cleanModDirsFirst: Boolean
+    ): String {
+        if (pfd == null || destDirPath.isNullOrBlank()) {
+            return formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = "Không nhận được FileDescriptor hoặc thư mục đích."
+                )
+            )
+        }
+        val destDir = File(destDirPath)
+        if (!destDir.exists() && !destDir.mkdirs()) {
+            return formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = "Không thể tạo thư mục đích: $destDirPath"
+                )
+            )
+        }
+
+        var cleanedCount = 0
+        if (cleanModDirsFirst) {
+            cleanedCount = deleteMatchingSubdirs(
+                destDirPath,
+                arrayOf("Cache", "Temp", "ShaderCache", "CustomSkin", "Mod")
+            )
+        }
+
+        return try {
+            pfd.use { descriptor ->
+                FileInputStream(descriptor.fileDescriptor).use { fis ->
+                    val res = TarStreamExtractor.extractArchiveStreamDetailed(fis, destDir, destDirPath)
+                    val extraLogs = if (cleanedCount > 0) {
+                        listOf("Đã dọn $cleanedCount thư mục mod/cache cũ trước khi giải nén.") + res.sampleLogs
+                    } else {
+                        res.sampleLogs
+                    }
+                    formatExtractionJson(res.copy(sampleLogs = extraLogs))
+                }
+            }
+        } catch (t: Throwable) {
+            formatExtractionJson(
+                ArchiveExtractionResult(
+                    success = false,
+                    extractedFiles = 0,
+                    skippedEntries = 0,
+                    bytesWritten = 0L,
+                    format = "UNKNOWN",
+                    errorMessage = t.localizedMessage ?: "Lỗi Shizuku đọc dữ liệu luồng tệp."
+                )
+            )
+        }
+    }
+
+    private fun formatExtractionJson(res: ArchiveExtractionResult): String {
+        val obj = JSONObject()
+        obj.put("ok", res.success)
+        obj.put("count", res.extractedFiles)
+        obj.put("skipped", res.skippedEntries)
+        obj.put("bytesWritten", res.bytesWritten)
+        obj.put("format", res.format)
+        obj.put("error", res.errorMessage ?: "")
+        val logsArr = JSONArray()
+        for (line in res.sampleLogs) {
+            logsArr.put(line)
+        }
+        obj.put("logs", logsArr)
+        return obj.toString()
     }
 
     override fun deleteMatchingSubdirs(baseDirPath: String?, names: Array<out String>?): Int {

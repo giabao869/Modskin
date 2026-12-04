@@ -342,13 +342,13 @@ class AppCoreViewModel(
 
         downloader.clearError(pack.id)
         pendingAutoInstallPacks[pack.id] = pack
-        _pendingDownloadPack.value = pack
+        _pendingDownloadPack.value = null
         BackgroundDownloadService.enqueuePackDownload(
             appContext,
             pack,
-            localPreferences.value.autoResolveDirectLink
+            true
         )
-        _statusBanner.value = "Đang tải chạy ngầm ${pack.fileName} — xong sẽ tự cài..."
+        _statusBanner.value = "Đang tự tải chạy ngầm ${pack.fileName} — xong sẽ tự cài..."
     }
 
     fun onFixUpdate0ZipClicked() {
@@ -860,6 +860,8 @@ class AppCoreViewModel(
 
         val targetPkg = _gameStatus.value.packageName ?: LqEnvironmentBridge.DEFAULT_LQ_PACKAGE
         val currentBrowser = _browserState.value
+        val isCanonicalFixArchive = pack.id == BuiltInModCatalog.fixUpdate0ZipPack.id ||
+            pack.id == BuiltInModCatalog.fixSkinResourcesPack.id
 
         when (prefs.executionMethod) {
             ExecutionMethod.SHIZUKU -> {
@@ -879,7 +881,7 @@ class AppCoreViewModel(
                     _installingPackTitle.value = pack.fileName
                     val stagedZip = bridge.stageZipForShellAccess(zipUri, pack.fileName)
                     if (stagedZip == null) {
-                        val err = "Không thể chuẩn bị tệp ZIP cho Shizuku đọc."
+                        val err = "Không thể chuẩn bị tệp nén cho Shizuku đọc."
                         _bridgeActionResult.value = BridgeActionResult(
                             success = false,
                             summary = err,
@@ -890,14 +892,19 @@ class AppCoreViewModel(
                         _bridgeBusy.value = false
                         return@launch
                     }
-                    val destDir = if (currentBrowser.activeMethod == ExecutionMethod.SHIZUKU &&
+                    val destDir = if (!isCanonicalFixArchive &&
+                        currentBrowser.activeMethod == ExecutionMethod.SHIZUKU &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
                         currentBrowser.currentPathOrUri
                     } else {
-                        shizukuManager.resolveAutoTargetDirectory(targetPkg)
+                        "/storage/emulated/0/Android/data/$targetPkg"
                     }
-                    val result = shizukuManager.extractZip(stagedZip, destDir)
+                    val result = shizukuManager.extractZip(
+                        zipFilePath = stagedZip,
+                        destDirPath = destDir,
+                        cleanModDirsFirst = false
+                    )
                     _bridgeActionResult.value = result
                     _statusBanner.value = result.summary
                     _installingPackTitle.value = null
@@ -914,7 +921,7 @@ class AppCoreViewModel(
                     _installingPackTitle.value = pack.fileName
                     val stagedZip = bridge.stageZipForShellAccess(zipUri, pack.fileName)
                     if (stagedZip == null) {
-                        val err = "Không thể chuẩn bị tệp ZIP cho ADB WiFi đọc."
+                        val err = "Không thể chuẩn bị tệp nén cho ADB WiFi đọc."
                         _bridgeActionResult.value = BridgeActionResult(
                             success = false,
                             summary = err,
@@ -925,14 +932,21 @@ class AppCoreViewModel(
                         _bridgeBusy.value = false
                         return@launch
                     }
-                    val destDir = if (currentBrowser.activeMethod == ExecutionMethod.ADB_WIFI &&
+                    val destDir = if (!isCanonicalFixArchive &&
+                        currentBrowser.activeMethod == ExecutionMethod.ADB_WIFI &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
                         currentBrowser.currentPathOrUri
                     } else {
                         "/storage/emulated/0/Android/data/$targetPkg"
                     }
-                    val result = adbClient.extractZip(prefs.adbHost, prefs.adbPort, stagedZip, destDir)
+                    val result = adbClient.extractZip(
+                        host = prefs.adbHost,
+                        port = prefs.adbPort,
+                        zipFilePath = stagedZip,
+                        destDirPath = destDir,
+                        cleanModDirsFirst = false
+                    )
                     _bridgeActionResult.value = result
                     _statusBanner.value = result.summary
                     _installingPackTitle.value = null
@@ -959,7 +973,8 @@ class AppCoreViewModel(
                 viewModelScope.launch {
                     _bridgeBusy.value = true
                     _installingPackTitle.value = pack.fileName
-                    val targetFolderUri = if (currentBrowser.activeMethod == ExecutionMethod.STANDARD_SAF &&
+                    val targetFolderUri = if (!isCanonicalFixArchive &&
+                        currentBrowser.activeMethod == ExecutionMethod.STANDARD_SAF &&
                         currentBrowser.currentPathOrUri.isNotBlank()
                     ) {
                         currentBrowser.currentPathOrUri
@@ -1074,16 +1089,37 @@ class AppCoreViewModel(
         _localModTarAvailable.value = existingTar != null
 
         if (existingTar == null) {
-            _showModTarSheet.value = true
+            val currentDl = downloadStates.value[MOD_TAR_PACK_ID]
+            if (currentDl !is DownloadState.Downloading && currentDl !is DownloadState.Resolving) {
+                startModTarDirectDownload()
+            }
             return
         }
 
         val methodReady = isExecutionReadyForAutoInstall(prefs)
         if (!methodReady) {
             _showModTarSheet.value = true
+            _statusBanner.value = "Đã có Resources.zip • Hãy kết nối ${prefs.executionMethod.shortBadge} để giải nén vào Liên Quân."
             return
         }
         applyModTarToLq()
+    }
+
+    fun startModTarDirectDownload() {
+        downloader.clearError(MOD_TAR_PACK_ID)
+        val modTarPack = SkinPackItem(
+            id = MOD_TAR_PACK_ID,
+            title = "FIX AUTO PRO • Resources.zip",
+            heroName = "Gói khôi phục & giải nén Resources.zip",
+            category = ModCategoryKey.SKIN_LQ,
+            downloadUrl = LqEnvironmentBridge.MOD_TAR_MEDIAFIRE_URL,
+            displayUrl = LqEnvironmentBridge.MOD_TAR_MEDIAFIRE_URL,
+            fileName = LqEnvironmentBridge.MOD_TAR_FILENAME,
+            versionTag = "FIX AUTO PRO",
+            description = "Gói Resources.zip tự động giải nén, tìm thư mục và ghi đè vào Liên Quân."
+        )
+        BackgroundDownloadService.enqueuePackDownload(appContext, modTarPack, autoResolve = true)
+        _statusBanner.value = "Đang tự tải chạy ngầm Resources.zip..."
     }
 
     fun startModTarDownloadFromWebView(
@@ -1091,6 +1127,7 @@ class AppCoreViewModel(
         cookie: String?,
         userAgent: String?
     ) {
+        downloader.clearError(MOD_TAR_PACK_ID)
         BackgroundDownloadService.enqueueDirectDownload(
             context = appContext,
             packId = MOD_TAR_PACK_ID,
@@ -1117,16 +1154,12 @@ class AppCoreViewModel(
             ?: bridge.findLocalModTar(prefs.modTarUri)
 
         if (tarUri == null) {
-            _showModTarSheet.value = true
-            _bridgeActionResult.value = BridgeActionResult(
-                success = false,
-                summary = "Chưa tìm thấy tệp mod.tar trên máy.",
-                logs = listOf("Hãy tải mod.tar trong app hoặc chọn tệp mod.tar đã tải sẵn.")
-            )
+            startModTarDirectDownload()
             return
         }
 
         val targetPkg = _gameStatus.value.packageName ?: LqEnvironmentBridge.DEFAULT_LQ_PACKAGE
+        val canonicalDestDir = "/storage/emulated/0/Android/data/$targetPkg"
         val currentBrowser = _browserState.value
 
         when (prefs.executionMethod) {
@@ -1143,52 +1176,53 @@ class AppCoreViewModel(
                 viewModelScope.launch {
                     _bridgeBusy.value = true
                     _installingPackTitle.value = LqEnvironmentBridge.MOD_TAR_FILENAME
-                    val destDir = if (currentBrowser.activeMethod == ExecutionMethod.SHIZUKU &&
-                        currentBrowser.currentPathOrUri.isNotBlank()
-                    ) {
-                        currentBrowser.currentPathOrUri
-                    } else {
-                        shizukuManager.resolveAutoTargetDirectory(targetPkg)
-                    }
-                    val result = shizukuManager.extractTarFromUriOrPath(tarUri, destDir)
+                    val stagedZip = bridge.stageZipForShellAccess(tarUri, LqEnvironmentBridge.MOD_TAR_FILENAME) ?: ""
+                    val result = shizukuManager.extractZip(
+                        zipFilePath = stagedZip,
+                        destDirPath = canonicalDestDir,
+                        cleanModDirsFirst = false
+                    )
                     _bridgeActionResult.value = result
                     _statusBanner.value = result.summary
                     _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
-                        loadShizukuDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
+                        loadShizukuDirectory(canonicalDestDir, pushHistory = false, explicitStack = emptyList())
                     }
                 }
             }
 
             ExecutionMethod.ADB_WIFI -> {
-                val tarPath = bridge.resolveDirectPathForShell(tarUri)
-                if (tarPath.isNullOrBlank()) {
-                    _bridgeActionResult.value = BridgeActionResult(
-                        success = false,
-                        summary = "ADB WiFi cần tệp mod.tar nằm trong Downloads hoặc Downloads/ProModSkin.",
-                        logs = listOf("Hãy tải mod.tar trong app để lưu vào Downloads/ProModSkin/mod.tar.")
-                    )
-                    return
-                }
                 _showModTarSheet.value = false
                 viewModelScope.launch {
                     _bridgeBusy.value = true
                     _installingPackTitle.value = LqEnvironmentBridge.MOD_TAR_FILENAME
-                    val destDir = if (currentBrowser.activeMethod == ExecutionMethod.ADB_WIFI &&
-                        currentBrowser.currentPathOrUri.isNotBlank()
-                    ) {
-                        currentBrowser.currentPathOrUri
-                    } else {
-                        "/storage/emulated/0/Android/data/$targetPkg"
+                    val zipPath = bridge.stageZipForShellAccess(tarUri, LqEnvironmentBridge.MOD_TAR_FILENAME)
+                    if (zipPath.isNullOrBlank()) {
+                        val err = BridgeActionResult(
+                            success = false,
+                            summary = "Không đọc được tệp Resources.zip cho ADB WiFi.",
+                            logs = listOf("Hãy tải Resources.zip trong app để lưu vào Downloads/ProModSkin/Resources.zip.")
+                        )
+                        _bridgeActionResult.value = err
+                        _statusBanner.value = err.summary
+                        _installingPackTitle.value = null
+                        _bridgeBusy.value = false
+                        return@launch
                     }
-                    val result = adbClient.extractTar(prefs.adbHost, prefs.adbPort, tarPath, destDir)
+                    val result = adbClient.extractZip(
+                        host = prefs.adbHost,
+                        port = prefs.adbPort,
+                        zipFilePath = zipPath,
+                        destDirPath = canonicalDestDir,
+                        cleanModDirsFirst = false
+                    )
                     _bridgeActionResult.value = result
                     _statusBanner.value = result.summary
                     _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
-                        loadAdbDirectory(destDir, pushHistory = false, explicitStack = currentBrowser.parentStack)
+                        loadAdbDirectory(canonicalDestDir, pushHistory = false, explicitStack = emptyList())
                     }
                 }
             }
@@ -1207,20 +1241,13 @@ class AppCoreViewModel(
                 viewModelScope.launch {
                     _bridgeBusy.value = true
                     _installingPackTitle.value = LqEnvironmentBridge.MOD_TAR_FILENAME
-                    val targetFolderUri = if (currentBrowser.activeMethod == ExecutionMethod.STANDARD_SAF &&
-                        currentBrowser.currentPathOrUri.isNotBlank()
-                    ) {
-                        currentBrowser.currentPathOrUri
-                    } else {
-                        null
-                    }
-                    val result = bridge.extractTarIntoSafTree(tarUri, safUri!!, targetFolderUri)
+                    val result = bridge.injectZipIntoSafTree(tarUri, safUri!!, null)
                     _bridgeActionResult.value = result
                     _statusBanner.value = result.summary
                     _installingPackTitle.value = null
                     _bridgeBusy.value = false
                     if (result.success) {
-                        refreshCurrentDirectory()
+                        loadSafDirectory(safUri, null, pushHistory = false, explicitStack = currentBrowser.parentStack)
                     }
                 }
             }

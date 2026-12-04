@@ -66,7 +66,7 @@ class BackgroundDownloadService : Service() {
                         id = packId,
                         title = title,
                         heroName = "",
-                        category = ModCategoryKey.SKIN_CO_BAN,
+                        category = ModCategoryKey.SKIN_LQ,
                         downloadUrl = url,
                         displayUrl = url,
                         fileName = fileName,
@@ -98,7 +98,13 @@ class BackgroundDownloadService : Service() {
         activeJobs[pack.id] = serviceScope.launch {
             val res = downloader.downloadPack(pack, autoResolve)
             res.onSuccess { completed ->
-                SettingsDataStore(applicationContext).markPackDownloaded(pack.id)
+                val ds = SettingsDataStore(applicationContext)
+                ds.markPackDownloaded(pack.id)
+                if (completed.fileName.equals(LqEnvironmentBridge.MOD_TAR_FILENAME, ignoreCase = true) ||
+                    pack.id == "fix_auto_pro_mod_tar"
+                ) {
+                    ds.setModTarUri(completed.contentUri?.toString())
+                }
                 postResultNotification(
                     title = "Tải xong: ${completed.fileName}",
                     body = "Đã lưu tại ${completed.savedPathLabel}",
@@ -144,7 +150,9 @@ class BackgroundDownloadService : Service() {
             res.onSuccess { completed ->
                 val ds = SettingsDataStore(applicationContext)
                 ds.markPackDownloaded(packId)
-                if (fileName.equals(LqEnvironmentBridge.MOD_TAR_FILENAME, ignoreCase = true)) {
+                if (fileName.equals(LqEnvironmentBridge.MOD_TAR_FILENAME, ignoreCase = true) ||
+                    packId == "fix_auto_pro_mod_tar"
+                ) {
                     ds.setModTarUri(completed.contentUri?.toString())
                 }
                 postResultNotification(
@@ -172,29 +180,39 @@ class BackgroundDownloadService : Service() {
 
     private fun observeProgress() {
         if (observerJob != null) return
+        var lastNotifMs = 0L
+        var lastPercent = -2
         observerJob = serviceScope.launch {
             downloader.states.collectLatest { map ->
                 val active = map.values.firstOrNull {
                     it is DownloadState.Downloading || it is DownloadState.Resolving
                 }
+                val now = System.currentTimeMillis()
                 when (active) {
                     is DownloadState.Downloading -> {
-                        updateNotification(
-                            packId = active.packId,
-                            fileName = active.fileName.ifBlank { "Tệp mod" },
-                            percent = active.progressPercent,
-                            downloaded = active.downloadedBytes,
-                            total = active.totalBytes
-                        )
+                        if (active.progressPercent != lastPercent || now - lastNotifMs >= 450L) {
+                            lastPercent = active.progressPercent
+                            lastNotifMs = now
+                            updateNotification(
+                                packId = active.packId,
+                                fileName = active.fileName.ifBlank { "Tệp mod" },
+                                percent = active.progressPercent,
+                                downloaded = active.downloadedBytes,
+                                total = active.totalBytes
+                            )
+                        }
                     }
                     is DownloadState.Resolving -> {
-                        updateNotification(
-                            packId = active.packId,
-                            fileName = active.fileName.ifBlank { "Tệp mod" },
-                            percent = -1,
-                            downloaded = 0L,
-                            total = -1L
-                        )
+                        if (now - lastNotifMs >= 450L) {
+                            lastNotifMs = now
+                            updateNotification(
+                                packId = active.packId,
+                                fileName = active.fileName.ifBlank { "Tệp mod" },
+                                percent = -1,
+                                downloaded = 0L,
+                                total = -1L
+                            )
+                        }
                     }
                     else -> Unit
                 }

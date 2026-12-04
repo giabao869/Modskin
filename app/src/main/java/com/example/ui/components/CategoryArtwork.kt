@@ -122,13 +122,8 @@ fun CategoryLineArtwork(
             join = StrokeJoin.Round
         )
         when (category) {
-            ModCategoryKey.SKIN_CO_BAN -> drawHangerShirt(tint, stroke)
-            ModCategoryKey.SKIN_AN_TOAN -> drawShieldCheck(tint, stroke)
-            ModCategoryKey.GOI_SKIN -> drawGiftBox(tint, stroke)
-            ModCategoryKey.SKIN_SANG_TAO -> drawPaletteBrush(tint, stroke)
-            ModCategoryKey.TUY_BIEN_BAN_DO -> drawFoldedMapPin(tint, stroke)
-            ModCategoryKey.SKIN_NANG_CAO -> drawDiamondSparkle(tint, stroke)
-            ModCategoryKey.SKIN_THAP_CAM -> drawSwapCards(tint, stroke)
+            ModCategoryKey.SKIN_LQ -> drawShieldCheck(tint, stroke)
+            ModCategoryKey.SKIN_CHE -> drawPaletteBrush(tint, stroke)
         }
     }
 }

@@ -88,6 +88,7 @@ fun ModTarAutoProSheet(
     targetDirLabel: String,
     bridgeBusy: Boolean,
     onDismiss: () -> Unit,
+    onStartDirectDownload: () -> Unit,
     onDirectDownloadResolved: (directUrl: String, cookie: String?, userAgent: String?) -> Unit,
     onCancelDownload: () -> Unit,
     onModTarFilePicked: (Uri) -> Unit,
@@ -152,7 +153,7 @@ fun ModTarAutoProSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Gói sửa lỗi & dữ liệu chuẩn Liên Quân (~2.33 GB)",
+                        text = "Gói khôi phục chuẩn Liên Quân (~2.33 GB)",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
@@ -175,9 +176,9 @@ fun ModTarAutoProSheet(
                 )
                 Text(
                     text = if (localModTarFound) {
-                        "Đã tìm thấy mod.tar sẵn sàng trên máy. Bấm nút bên dưới để giải nén & nạp thẳng vào Liên Quân."
+                        "Đã tìm thấy mod.tar sẵn sàng trên máy. Bấm nút bên dưới để dọn tệp lỗi và nạp thẳng vào Liên Quân."
                     } else {
-                        "Tải chạy ngầm qua dịch vụ nền (hỗ trợ thu nhỏ màn hình hoặc tắt màn hình) hoặc chọn tệp mod.tar đã tải sẵn."
+                        "Bấm 1 chạm để app tự tách link MediaFire và tải ngầm mod.tar (0–100%), xong sẽ tự giải nén vào Liên Quân."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
@@ -198,13 +199,33 @@ fun ModTarAutoProSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(colors.error.copy(alpha = 0.14f))
-                            .padding(12.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = downloadState.message,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.error
                         )
+                        if (downloadState.needsBrowserVerification) {
+                            OutlinedButton(
+                                onClick = { showWebViewResolver = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .height(42.dp),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = null,
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Xác minh WebView (Nếu cần CAPTCHA)", color = colors.accentText)
+                            }
+                        }
                     }
                 }
 
@@ -246,7 +267,7 @@ fun ModTarAutoProSheet(
                 }
             } else {
                 Button(
-                    onClick = { showWebViewResolver = true },
+                    onClick = onStartDirectDownload,
                     enabled = downloadState !is DownloadState.Downloading && downloadState !is DownloadState.Resolving,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -265,7 +286,14 @@ fun ModTarAutoProSheet(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Tải ngầm mod.tar (MediaFire)", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (downloadState is DownloadState.Error) {
+                            "Thử tải lại mod.tar ngay"
+                        } else {
+                            "Tải ngầm mod.tar ngay"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 

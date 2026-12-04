@@ -72,7 +72,7 @@ class AdbWifiClient(private val appContext: Context) {
                         "elif [ -d ${shQuote(androidData)} ]; then echo ${shQuote(androidData)}; " +
                         "else echo '/storage/emulated/0'; fi"
                 val resolved = session.runShell(cmd).trim().lineSequence().lastOrNull().orEmpty()
-                Result.success(resolved.ifBlank { androidData })
+                Result.success(resolved.ifBlank { target })
             }
         } catch (t: Throwable) {
             Result.failure(t)
@@ -132,31 +132,112 @@ class AdbWifiClient(private val appContext: Context) {
         host: String,
         port: Int,
         zipFilePath: String,
-        destDirPath: String
+        destDirPath: String,
+        cleanModDirsFirst: Boolean = false
+    ): BridgeActionResult = extractArchiveSmart(
+        host = host,
+        port = port,
+        archivePath = zipFilePath,
+        destDirPath = destDirPath,
+        cleanModDirsFirst = cleanModDirsFirst,
+        title = "ADB WiFi"
+    )
+
+    suspend fun extractTar(
+        host: String,
+        port: Int,
+        tarFilePath: String,
+        destDirPath: String,
+        cleanModDirsFirst: Boolean = true
+    ): BridgeActionResult = extractArchiveSmart(
+        host = host,
+        port = port,
+        archivePath = tarFilePath,
+        destDirPath = destDirPath,
+        cleanModDirsFirst = cleanModDirsFirst,
+        title = "FIX AUTO PRO (ADB WiFi)"
+    )
+
+    private suspend fun extractArchiveSmart(
+        host: String,
+        port: Int,
+        archivePath: String,
+        destDirPath: String,
+        cleanModDirsFirst: Boolean,
+        title: String
     ): BridgeActionResult = withContext(Dispatchers.IO) {
         try {
-            openSession(host, port).use { session ->
+            openSession(host, port, commandTimeoutMs = LONG_COMMAND_TIMEOUT_MS).use { session ->
+                val cleanCmd = if (cleanModDirsFirst) {
+                    "for R in ${shQuote(destDirPath)} ${shQuote("$destDirPath/files")}; do " +
+                        "[ -d \"\$R\" ] || continue; " +
+                        "for T in Cache Temp ShaderCache CustomSkin Mod; do " +
+                        "[ -e \"\$R/\$T\" ] && rm -rf \"\$R/\$T\"; " +
+                        "done; " +
+                        "done; "
+                } else {
+                    ""
+                }
+
+                // Auto-detect PK (ZIP) vs TAR, align target root so Android/data/com.garena.game.kgvn never nests
                 val cmd =
-                    "Z=${shQuote(zipFilePath)}; D=${shQuote(destDirPath)}; " +
-                        "if [ ! -f \"\$Z\" ]; then echo 'ERR_NO_ZIP'; exit 1; fi; " +
+                    "A=${shQuote(archivePath)}; D=${shQuote(destDirPath)}; " +
+                        "if [ ! -f \"\$A\" ] || [ ! -s \"\$A\" ]; then echo 'ERR_NO_FILE'; exit 1; fi; " +
                         "mkdir -p \"\$D\" || { echo 'ERR_MKDIR'; exit 2; }; " +
-                        "if command -v unzip >/dev/null 2>&1; then " +
-                        "unzip -o \"\$Z\" -d \"\$D\" && echo 'OK_UNZIP'; " +
-                        "else toybox unzip -o \"\$Z\" -d \"\$D\" && echo 'OK_UNZIP'; fi"
+                        cleanCmd +
+                        "HDR=\$(head -c 2 \"\$A\" 2>/dev/null); " +
+                        "if [ \"\$HDR\" = 'PK' ]; then " +
+                        "SAMPLE=\$(unzip -l \"\$A\" 2>/dev/null | head -n 20); " +
+                        "TARGET=\"\$D\"; " +
+                        "case \"\$D\" in " +
+                        "  */com.garena.game.kgvn|*/com.garena.game.kgtw|*/com.ngame.allstar.eu) " +
+                        "    if echo \"\$SAMPLE\" | grep -qiE '(Android/data/com\\.garena|Android/data/com\\.ngame)'; then TARGET='/storage/emulated/0'; " +
+                        "    elif echo \"\$SAMPLE\" | grep -qiE '(^|[[:space:]])(\\./)?(com\\.garena\\.game\\.kgvn|com\\.garena\\.game\\.kgtw|com\\.ngame\\.allstar\\.eu)/'; then TARGET='/storage/emulated/0/Android/data'; " +
+                        "    elif ! echo \"\$SAMPLE\" | grep -qiE '(^|[[:space:]])(\\./)?files/' && echo \"\$SAMPLE\" | grep -qiE '(^|[[:space:]])(\\./)?(Resources|Extra)/'; then TARGET=\"\$D/files\"; mkdir -p \"\$TARGET\"; " +
+                        "    fi ;; " +
+                        "esac; " +
+                        "echo \"INFO_TARGET:\$TARGET\"; " +
+                        "if command -v unzip >/dev/null 2>&1; then unzip -o \"\$A\" -d \"\$TARGET\" 2>&1 | tail -n 8 && echo 'OK_ARCHIVE'; " +
+                        "else toybox unzip -o \"\$A\" -d \"\$TARGET\" 2>&1 | tail -n 8 && echo 'OK_ARCHIVE'; fi; " +
+                        "else " +
+                        "SAMPLE=\$(tar -tf \"\$A\" 2>/dev/null | head -n 15); " +
+                        "TARGET=\"\$D\"; " +
+                        "case \"\$D\" in " +
+                        "  */com.garena.game.kgvn|*/com.garena.game.kgtw|*/com.ngame.allstar.eu) " +
+                        "    if echo \"\$SAMPLE\" | grep -qiE 'Android/data/(com\\.garena|com\\.ngame)'; then TARGET='/storage/emulated/0'; " +
+                        "    elif echo \"\$SAMPLE\" | grep -qiE '^(\\./)?(com\\.garena\\.game\\.kgvn|com\\.garena\\.game\\.kgtw|com\\.ngame\\.allstar\\.eu)/'; then TARGET='/storage/emulated/0/Android/data'; " +
+                        "    elif ! echo \"\$SAMPLE\" | grep -qiE '^(\\./)?files/' && echo \"\$SAMPLE\" | grep -qiE '^(\\./)?(Resources|Extra)/'; then TARGET=\"\$D/files\"; mkdir -p \"\$TARGET\"; " +
+                        "    fi ;; " +
+                        "esac; " +
+                        "echo \"INFO_TARGET:\$TARGET\"; " +
+                        "if command -v tar >/dev/null 2>&1; then tar -xf \"\$A\" -C \"\$TARGET\" 2>&1 | tail -n 8 && echo 'OK_ARCHIVE'; " +
+                        "else toybox tar -xf \"\$A\" -C \"\$TARGET\" 2>&1 | tail -n 8 && echo 'OK_ARCHIVE'; fi; " +
+                        "fi"
+
                 val output = session.runShell(cmd)
-                val ok = output.contains("OK_UNZIP")
-                val lines = output.lines().filter { it.isNotBlank() }.takeLast(8)
+                val ok = output.contains("OK_ARCHIVE")
+                val targetLine = output.lines().firstOrNull { it.startsWith("INFO_TARGET:") }
+                    ?.removePrefix("INFO_TARGET:")
+                    ?.trim()
+                    ?: destDirPath
+                val lines = output.lines().filter { it.isNotBlank() && !it.startsWith("INFO_TARGET:") }.takeLast(8)
                 if (ok) {
                     BridgeActionResult(
                         success = true,
-                        summary = "ADB WiFi đã giải nén & nạp gói mod vào $destDirPath.",
-                        logs = listOf("Nguồn ZIP: $zipFilePath", "Đích: $destDirPath") + lines
+                        summary = "$title đã giải nén & nạp gói tệp trực tiếp vào $targetLine.",
+                        logs = listOf("Nguồn: $archivePath", "Đích thực tế: $targetLine") + lines
                     )
                 } else {
+                    val reason = when {
+                        output.contains("ERR_NO_FILE") -> "Không tìm thấy tệp hoặc tệp bị rỗng tại $archivePath."
+                        output.contains("ERR_MKDIR") -> "Không thể tạo thư mục đích $destDirPath."
+                        output.contains("No space", ignoreCase = true) -> "Bộ nhớ máy đã đầy."
+                        else -> "$title chưa giải nén được tệp vào $destDirPath."
+                    }
                     BridgeActionResult(
                         success = false,
-                        summary = "ADB WiFi chưa giải nén được tệp ZIP vào $destDirPath.",
-                        logs = lines.ifEmpty { listOf("Kiểm tra kết nối ADB hoặc đường dẫn ZIP.") }
+                        summary = reason,
+                        logs = lines.ifEmpty { listOf("Kiểm tra kết nối ADB hoặc đường dẫn tệp.") }
                     )
                 }
             }
@@ -164,47 +245,6 @@ class AdbWifiClient(private val appContext: Context) {
             BridgeActionResult(
                 success = false,
                 summary = t.localizedMessage ?: "Lỗi thực thi ADB WiFi.",
-                logs = emptyList()
-            )
-        }
-    }
-
-    suspend fun extractTar(
-        host: String,
-        port: Int,
-        tarFilePath: String,
-        destDirPath: String
-    ): BridgeActionResult = withContext(Dispatchers.IO) {
-        try {
-            openSession(host, port).use { session ->
-                val cmd =
-                    "T=${shQuote(tarFilePath)}; D=${shQuote(destDirPath)}; " +
-                        "if [ ! -f \"\$T\" ]; then echo 'ERR_NO_TAR'; exit 1; fi; " +
-                        "mkdir -p \"\$D\" || { echo 'ERR_MKDIR'; exit 2; }; " +
-                        "if command -v tar >/dev/null 2>&1; then " +
-                        "tar -xf \"\$T\" -C \"\$D\" && echo 'OK_UNTAR'; " +
-                        "else toybox tar -xf \"\$T\" -C \"\$D\" && echo 'OK_UNTAR'; fi"
-                val output = session.runShell(cmd)
-                val ok = output.contains("OK_UNTAR")
-                val lines = output.lines().filter { it.isNotBlank() }.takeLast(8)
-                if (ok) {
-                    BridgeActionResult(
-                        success = true,
-                        summary = "FIX AUTO PRO (ADB WiFi) đã giải nén mod.tar trực tiếp vào $destDirPath.",
-                        logs = listOf("Nguồn TAR: $tarFilePath", "Đích: $destDirPath") + lines
-                    )
-                } else {
-                    BridgeActionResult(
-                        success = false,
-                        summary = "ADB WiFi chưa giải nén được mod.tar vào $destDirPath.",
-                        logs = lines.ifEmpty { listOf("Kiểm tra kết nối ADB hoặc đường dẫn mod.tar.") }
-                    )
-                }
-            }
-        } catch (t: Throwable) {
-            BridgeActionResult(
-                success = false,
-                summary = t.localizedMessage ?: "Lỗi thực thi ADB WiFi với mod.tar.",
                 logs = emptyList()
             )
         }
@@ -285,7 +325,11 @@ class AdbWifiClient(private val appContext: Context) {
         }
     }
 
-    private fun openSession(host: String, port: Int): AdbTcpSession {
+    private fun openSession(
+        host: String,
+        port: Int,
+        commandTimeoutMs: Int = COMMAND_TIMEOUT_MS
+    ): AdbTcpSession {
         val cleanHost = host.trim().ifEmpty { "127.0.0.1" }
         val socket = Socket()
         try {
@@ -293,7 +337,7 @@ class AdbWifiClient(private val appContext: Context) {
             socket.soTimeout = AUTH_TIMEOUT_MS
             val session = AdbTcpSession(socket, loadOrCreateKeyPair())
             session.handshake()
-            socket.soTimeout = COMMAND_TIMEOUT_MS
+            socket.soTimeout = commandTimeoutMs
             return session
         } catch (t: Throwable) {
             runCatching { socket.close() }
@@ -307,7 +351,7 @@ class AdbWifiClient(private val appContext: Context) {
             raw.contains("ECONNREFUSED", ignoreCase = true) ->
                 "Cổng $host:$port từ chối kết nối. Hãy bật Gỡ lỗi không dây (Wireless Debugging) và nhập đúng cổng đang mở."
             raw.contains("timeout", ignoreCase = true) || raw.contains("Timed out", ignoreCase = true) ->
-                "Hết thời gian chờ xác thực ADB tại $host:$port. Nếu hộp thoại \"Cho phép gỡ lỗi USB/không dây\" hiện ra, hãy bấm Cho phép rồi thử lại."
+                "Hết thời gian chờ ADB tại $host:$port. Nếu hộp thoại \"Cho phép gỡ lỗi\" hiện ra, hãy bấm Cho phép rồi thử lại."
             else -> t.localizedMessage ?: "Không thể kết nối ADB WiFi tới $host:$port."
         }
     }
@@ -514,6 +558,7 @@ class AdbWifiClient(private val appContext: Context) {
         private const val CONNECT_TIMEOUT_MS = 3000
         private const val AUTH_TIMEOUT_MS = 20000
         private const val COMMAND_TIMEOUT_MS = 30000
+        private const val LONG_COMMAND_TIMEOUT_MS = 300000
 
         private const val ADB_VERSION = 0x01000000
         private const val MAX_DATA = 256 * 1024

@@ -52,9 +52,8 @@ enum class ExecutionMethod(
 
 enum class ModCategoryFilter(val label: String) {
     ALL("Tất cả"),
-    HERO_SKINS("Skin Tướng"),
-    PACKS_AND_MIX("Gói & Mix"),
-    COMMUNITY_AND_MAP("Cộng đồng & Map")
+    SKIN_LQ("Skin LQ"),
+    SKIN_CHE("Skin Chế")
 }
 
 enum class ModCategoryKey(
@@ -65,60 +64,25 @@ enum class ModCategoryKey(
     val cardColor: Color,
     val isHero: Boolean = false
 ) {
-    SKIN_CO_BAN(
-        title = "Skin cơ bản",
-        tag = "Phổ biến",
-        description = "Áp dụng được nhiều skin, tỉ lệ lỗi mạng khoảng 20%.",
-        filter = ModCategoryFilter.HERO_SKINS,
+    SKIN_LQ(
+        title = "Skin LQ",
+        tag = "Chính hãng",
+        description = "Gói mod skin Liên Quân chuẩn gốc, không lỗi mạng.",
+        filter = ModCategoryFilter.SKIN_LQ,
         cardColor = CardHeroIndigo,
         isHero = true
     ),
-    SKIN_AN_TOAN(
-        title = "Skin an toàn",
-        tag = "Ổn định",
-        description = "Không lỗi mạng, đổi lại là thiếu hiệu ứng.",
-        filter = ModCategoryFilter.HERO_SKINS,
+    SKIN_CHE(
+        title = "Skin Chế",
+        tag = "Tùy biến",
+        description = "Các bản skin chế model, hiệu ứng độc đáo từ cộng đồng.",
+        filter = ModCategoryFilter.SKIN_CHE,
         cardColor = CardSafeGreen
-    ),
-    SKIN_NANG_CAO(
-        title = "Skin nâng cao",
-        tag = "Hiệu ứng HD",
-        description = "Mở hiệu ứng ở mức HD cho toàn bộ cài đặt.",
-        filter = ModCategoryFilter.HERO_SKINS,
-        cardColor = CardHdOlive
-    ),
-    GOI_SKIN(
-        title = "Gói skin",
-        tag = "Trọn bộ",
-        description = "Bản tùy biến đóng sẵn thành một gói, không chỉnh sửa được.",
-        filter = ModCategoryFilter.PACKS_AND_MIX,
-        cardColor = CardPackBrown
-    ),
-    SKIN_THAP_CAM(
-        title = "Skin thập cẩm",
-        tag = "Mix Skill",
-        description = "Trộn ngoại hình và hiệu ứng của mọi skin, tỉ lệ lỗi mạng cao.",
-        filter = ModCategoryFilter.PACKS_AND_MIX,
-        cardColor = CardMixBronze
-    ),
-    SKIN_SANG_TAO(
-        title = "Skin sáng tạo",
-        tag = "Cộng đồng",
-        description = "Các bản chế model và hiệu ứng do cộng đồng làm.",
-        filter = ModCategoryFilter.COMMUNITY_AND_MAP,
-        cardColor = CardCreativePlum
-    ),
-    TUY_BIEN_BAN_DO(
-        title = "Tùy biến bản đồ",
-        tag = "Map Mod",
-        description = "Thay bản đồ trong trò chơi thành một bản đồ hoàn toàn mới.",
-        filter = ModCategoryFilter.COMMUNITY_AND_MAP,
-        cardColor = CardMapCobalt
     );
 
     companion object {
         fun fromRaw(raw: String): ModCategoryKey =
-            entries.firstOrNull { it.name == raw } ?: SKIN_CO_BAN
+            entries.firstOrNull { it.name == raw } ?: SKIN_LQ
     }
 }
 
@@ -157,7 +121,7 @@ data class SavedModEntity(
     @DocumentId val id: String = "",
     val userId: String = "",
     val title: String = "",
-    val category: String = ModCategoryKey.SKIN_CO_BAN.name,
+    val category: String = ModCategoryKey.SKIN_LQ.name,
     val downloadUrl: String = "",
     val fileName: String = "",
     val note: String? = null,
@@ -194,12 +158,6 @@ data class UserSettingsEntity(
 )
 
 object BuiltInModCatalog {
-    const val ALLAIN_VTK_PAGE_URL =
-        "https://www.mediafire.com/file/bpa9w3oai26gseo/%5Badr%5D+30-11+Allain+Vtk+da%CC%A3ng+tha%CC%82%CC%80n.zip/file"
-
-    const val ALLAIN_VTK_DISPLAY_URL =
-        "https://www.mediafire.com/file/bpa9w3oai26gseo/[adr]+30-11+Allain+Vtk+dạng+thần.zip/file"
-
     const val FIX_UPDATE_0_ZIP_URL =
         "https://www.mediafire.com/file/epzq38iwdn9qez5/0.zip/file"
 
@@ -210,7 +168,7 @@ object BuiltInModCatalog {
         id = "fix_update_0_zip",
         title = "0.zip • Fix Lỗi Update",
         heroName = "Khôi phục gói cập nhật Liên Quân",
-        category = ModCategoryKey.GOI_SKIN,
+        category = ModCategoryKey.SKIN_LQ,
         downloadUrl = FIX_UPDATE_0_ZIP_URL,
         displayUrl = FIX_UPDATE_0_ZIP_URL,
         fileName = "0.zip",
@@ -222,7 +180,7 @@ object BuiltInModCatalog {
         id = "fix_skin_resources_zip",
         title = "Resources.zip • Fix Lỗi Mod Skin",
         heroName = "Khôi phục thư mục Resources chuẩn LQ",
-        category = ModCategoryKey.SKIN_AN_TOAN,
+        category = ModCategoryKey.SKIN_LQ,
         downloadUrl = FIX_SKIN_RESOURCES_URL,
         displayUrl = FIX_SKIN_RESOURCES_URL,
         fileName = "Resources.zip",
@@ -235,12 +193,45 @@ object BuiltInModCatalog {
             id = "allain_vtk_30_11",
             title = "[adr] 30-11 Allain Vtk dạng thần.zip",
             heroName = "Allain - Vệ Thần Kiếm (Dạng Thần)",
-            category = ModCategoryKey.SKIN_CO_BAN,
-            downloadUrl = ALLAIN_VTK_PAGE_URL,
-            displayUrl = ALLAIN_VTK_DISPLAY_URL,
-            fileName = "[adr] 30-11 Allain Vtk dạng thần.zip",
-            versionTag = "30-11 • ADR • MediaFire",
-            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng thần cho Android. Tải rồi sẽ tự cài ngay vào game, chưa tải sẽ chạy ngầm với Bloom 0–100%."
+            category = ModCategoryKey.SKIN_CHE,
+            downloadUrl = "https://www.mediafire.com/file/5o1q7xvfqpevbqc/%5Badr%5D_30-11_Allain_Vtk_d%u1EA1ng_th%u1EA7n.zip/file",
+            displayUrl = "https://www.mediafire.com/file/5o1q7xvfqpevbqc/[adr]_30-11_Allain_Vtk_dạng_thần.zip/file",
+            fileName = "[adr]_30-11_Allain_Vtk_dạng_thần.zip",
+            versionTag = "30-11 • Skin Chế",
+            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng thần (Skin Chế). Tải rồi sẽ tự cài ngay vào game."
+        ),
+        SkinPackItem(
+            id = "allain_vtk_ma",
+            title = "Allain Vtk Ma By ShiroOni3906 ADR.zip",
+            heroName = "Allain - Vệ Thần Kiếm (Dạng Ma)",
+            category = ModCategoryKey.SKIN_CHE,
+            downloadUrl = "https://www.mediafire.com/file/4pz6ogpejiiba8t/Allain_Vtk_Ma_By_ShiroOni3906_ADR.zip/file",
+            displayUrl = "https://www.mediafire.com/file/4pz6ogpejiiba8t/Allain_Vtk_Ma_By_ShiroOni3906_ADR.zip/file",
+            fileName = "Allain_Vtk_Ma_By_ShiroOni3906_ADR.zip",
+            versionTag = "ShiroOni3906 • Skin Chế",
+            description = "Tệp mod skin Allain Vệ Thần Kiếm dạng ma (Skin Chế)."
+        ),
+        SkinPackItem(
+            id = "edras_vtk_full",
+            title = "Edras Vấn Tâm Kiếm Full.zip",
+            heroName = "Edras - Vấn Tâm Kiếm (Full Hiệu Ứng)",
+            category = ModCategoryKey.SKIN_CHE,
+            downloadUrl = "https://www.mediafire.com/file/0achejeut5ipgzc/Edras_V%u1EA5n_T%E2m_Ki%u1EBFm_Full.zip/file",
+            displayUrl = "https://www.mediafire.com/file/0achejeut5ipgzc/Edras_Vấn_Tâm_Kiếm_Full.zip/file",
+            fileName = "Edras_Vấn_Tâm_Kiếm_Full.zip",
+            versionTag = "Full Hiệu Ứng • Skin Chế",
+            description = "Tệp mod Edras Vấn Tâm Kiếm Full hiệu ứng (Skin Chế)."
+        ),
+        SkinPackItem(
+            id = "paine_megumi_mod",
+            title = "Paine Megumi Mod.zip",
+            heroName = "Paine - Megumi",
+            category = ModCategoryKey.SKIN_LQ,
+            downloadUrl = "https://www.mediafire.com/file/q213ul00mn0euz3/Mod.zip/file",
+            displayUrl = "https://www.mediafire.com/file/q213ul00mn0euz3/Mod.zip/file",
+            fileName = "Mod_Paine_Megumi.zip",
+            versionTag = "Megumi • Skin LQ",
+            description = "Tệp mod skin Paine Megumi (Skin LQ)."
         )
     )
 

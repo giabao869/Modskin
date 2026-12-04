@@ -16,17 +16,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -774,6 +782,99 @@ fun BloomInstallingCard(
                 size = Size(segW, barH),
                 cornerRadius = CornerRadius(barH / 2f, barH / 2f)
             )
+        }
+    }
+}
+
+@Composable
+fun InlineDownloadErrorCard(
+    error: DownloadState.Error,
+    onRetryDirect: () -> Unit,
+    onOpenWebVerify: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val colors = ProModTheme.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.error.copy(alpha = 0.12f))
+            .border(1.dp, colors.error.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = colors.error,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = if (error.needsBrowserVerification) {
+                    "MediaFire cần xác minh nhanh"
+                } else {
+                    "Tải xuống chưa hoàn tất"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.error,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Text(
+            text = error.message,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onRetryDirect,
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(42.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accentFill,
+                    contentColor = colors.onAccent
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Thử tải lại", fontWeight = FontWeight.Bold)
+            }
+            if (onOpenWebVerify != null) {
+                OutlinedButton(
+                    onClick = onOpenWebVerify,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(42.dp),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = colors.accentText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (error.needsBrowserVerification) "Xác minh Web" else "WebView",
+                        color = colors.accentText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

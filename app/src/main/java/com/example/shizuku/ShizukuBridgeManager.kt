@@ -7,10 +7,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.os.ParcelFileDescriptor
 import com.example.BuildConfig
 import com.example.data.BridgeActionResult
 import com.example.data.RemoteDirEntry
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -236,7 +236,7 @@ class ShizukuBridgeManager(private val appContext: Context) {
             val exists = runCatching { service.exists(candidate) }.getOrDefault(false)
             if (exists) return@withContext candidate
         }
-        STORAGE_ROOT
+        "$ANDROID_DATA_ROOT/$packageName"
     }
 
     suspend fun listDirectory(path: String): Result<Pair<String, List<RemoteDirEntry>>> =
@@ -274,105 +274,118 @@ class ShizukuBridgeManager(private val appContext: Context) {
             }
         }
 
-    suspend fun extractZip(zipFilePath: String, destDirPath: String): BridgeActionResult =
-        withContext(Dispatchers.IO) {
-            val service = fileService ?: return@withContext BridgeActionResult(
-                success = false,
-                summary = "Shizuku chưa kết nối.",
-                logs = listOf("Hãy mở Shizuku, khởi động dịch vụ và cấp quyền cho Pro Mod Skin.")
+    suspend fun extractZip(
+        zipFilePath: String,
+        destDirPath: String,
+        cleanModDirsFirst: Boolean = false
+    ): BridgeActionResult = withContext(Dispatchers.IO) {
+        val service = fileService ?: return@withContext BridgeActionResult(
+            success = false,
+            summary = "Shizuku chưa kết nối.",
+            logs = listOf("Hãy mở Shizuku, khởi động dịch vụ và cấp quyền cho Pro Mod Skin.")
+        )
+        try {
+            val rawJson = service.extractArchiveFromPathDetailed(zipFilePath, destDirPath, cleanModDirsFirst)
+            parseDetailedExtractionJson(
+                rawJson = rawJson,
+                sourceLabel = zipFilePath,
+                destDirPath = destDirPath,
+                actionTitle = "Shizuku"
             )
-            try {
-                val count = service.extractZipToDir(zipFilePath, destDirPath)
-                when {
-                    count > 0 -> BridgeActionResult(
-                        success = true,
-                        summary = "Shizuku đã giải nén và nạp $count tệp trực tiếp vào $destDirPath.",
-                        logs = listOf(
-                            "Nguồn ZIP: $zipFilePath",
-                            "Thư mục đích: $destDirPath",
-                            "Tổng số tệp đã ghi: $count"
-                        )
-                    )
-                    count == 0 -> BridgeActionResult(
-                        success = false,
-                        summary = "Tệp ZIP trống, không có tệp nào để nạp.",
-                        logs = listOf("Nguồn ZIP: $zipFilePath")
-                    )
-                    count == -1 -> BridgeActionResult(
-                        success = false,
-                        summary = "Shizuku không đọc được tệp ZIP tại $zipFilePath.",
-                        logs = listOf("Hãy tải lại gói mod ở tab Mod Skin.")
-                    )
-                    else -> BridgeActionResult(
-                        success = false,
-                        summary = "Giải nén qua Shizuku gặp lỗi ghi tệp tại $destDirPath.",
-                        logs = listOf("Kiểm tra quyền Shizuku hoặc dung lượng trống trên máy.")
-                    )
-                }
-            } catch (t: Throwable) {
-                BridgeActionResult(
-                    success = false,
-                    summary = t.localizedMessage ?: "Lỗi Shizuku khi giải nén.",
-                    logs = listOf("Chi tiết: ${t.message}")
-                )
-            }
+        } catch (t: Throwable) {
+            BridgeActionResult(
+                success = false,
+                summary = t.localizedMessage ?: "Lỗi Shizuku khi giải nén.",
+                logs = listOf("Chi tiết: ${t.message}")
+            )
         }
+    }
 
-    suspend fun extractTarFromUriOrPath(tarUri: Uri, destDirPath: String): BridgeActionResult =
-        withContext(Dispatchers.IO) {
-            val service = fileService ?: return@withContext BridgeActionResult(
-                success = false,
-                summary = "Shizuku chưa kết nối để giải nén mod.tar.",
-                logs = listOf("Hãy bấm \"Kết nối Shizuku\" trước.")
+    suspend fun extractTarFromUriOrPath(
+        tarUri: Uri,
+        physicalPath: String?,
+        destDirPath: String,
+        cleanModDirsFirst: Boolean = true
+    ): BridgeActionResult = withContext(Dispatchers.IO) {
+        val service = fileService ?: return@withContext BridgeActionResult(
+            success = false,
+            summary = "Shizuku chưa kết nối để giải nén mod.tar.",
+            logs = listOf("Hãy bấm \"Kết nối Shizuku\" trước.")
+        )
+        try {
+            val canReadPhysical = !physicalPath.isNullOrBlank() &&
+                runCatching { service.exists(physicalPath) }.getOrDefault(false)
+
+            val rawJson = if (canReadPhysical) {
+                service.extractArchiveFromPathDetailed(physicalPath, destDirPath, cleanModDirsFirst)
+            } else if (tarUri.scheme == "file" && !tarUri.path.isNullOrBlank()) {
+                service.extractArchiveFromPathDetailed(tarUri.path, destDirPath, cleanModDirsFirst)
+            } else {
+                val pfd = appContext.contentResolver.openFileDescriptor(tarUri, "r")
+                    ?: return@withContext BridgeActionResult(
+                        success = false,
+                        summary = "Không thể mở tệp mod.tar để truyền cho Shizuku.",
+                        logs = listOf("URI: $tarUri")
+                    )
+                pfd.use { descriptor ->
+                    service.extractArchiveFromFdDetailed(descriptor, destDirPath, cleanModDirsFirst)
+                }
+            }
+
+            parseDetailedExtractionJson(
+                rawJson = rawJson,
+                sourceLabel = physicalPath ?: tarUri.toString(),
+                destDirPath = destDirPath,
+                actionTitle = "FIX AUTO PRO (Shizuku)"
             )
-            try {
-                val count = if (tarUri.scheme == "file" && !tarUri.path.isNullOrBlank()) {
-                    service.extractTarFromPath(tarUri.path, destDirPath)
-                } else {
-                    val pfd = appContext.contentResolver.openFileDescriptor(tarUri, "r")
-                        ?: return@withContext BridgeActionResult(
-                            success = false,
-                            summary = "Không thể mở tệp mod.tar để truyền cho Shizuku.",
-                            logs = listOf("URI: $tarUri")
-                        )
-                    pfd.use { descriptor ->
-                        service.extractTarFromFd(descriptor, destDirPath)
-                    }
+        } catch (t: Throwable) {
+            BridgeActionResult(
+                success = false,
+                summary = t.localizedMessage ?: "Lỗi Shizuku khi giải nén mod.tar.",
+                logs = listOf("Chi tiết: ${t.message}")
+            )
+        }
+    }
+
+    private fun parseDetailedExtractionJson(
+        rawJson: String,
+        sourceLabel: String,
+        destDirPath: String,
+        actionTitle: String
+    ): BridgeActionResult {
+        val obj = JSONObject(rawJson)
+        val ok = obj.optBoolean("ok", false)
+        val count = obj.optInt("count", 0)
+        val bytesWritten = obj.optLong("bytesWritten", 0L)
+        val format = obj.optString("format", "ARCHIVE")
+        val error = obj.optString("error").trim()
+        val arr = obj.optJSONArray("logs")
+        val sampleLogs = buildList {
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    add(arr.getString(i))
                 }
-                when {
-                    count > 0 -> BridgeActionResult(
-                        success = true,
-                        summary = "FIX AUTO PRO (Shizuku) đã giải nén & nạp $count tệp từ mod.tar vào $destDirPath.",
-                        logs = listOf(
-                            "Nguồn: mod.tar",
-                            "Đích: $destDirPath",
-                            "Số tệp đã nạp: $count"
-                        )
-                    )
-                    count == 0 -> BridgeActionResult(
-                        success = false,
-                        summary = "Tệp mod.tar không chứa dữ liệu hợp lệ.",
-                        logs = emptyList()
-                    )
-                    count == -1 -> BridgeActionResult(
-                        success = false,
-                        summary = "Không đọc được tệp mod.tar.",
-                        logs = listOf("Hãy tải lại hoặc chọn đúng tệp mod.tar.")
-                    )
-                    else -> BridgeActionResult(
-                        success = false,
-                        summary = "Giải nén mod.tar qua Shizuku gặp lỗi ghi vào $destDirPath.",
-                        logs = listOf("Kiểm tra dung lượng trống trên máy và quyền Shizuku.")
-                    )
-                }
-            } catch (t: Throwable) {
-                BridgeActionResult(
-                    success = false,
-                    summary = t.localizedMessage ?: "Lỗi Shizuku khi giải nén mod.tar.",
-                    logs = listOf("Chi tiết: ${t.message}")
-                )
             }
         }
+        val sizeMb = String.format(Locale.US, "%.1f MB", bytesWritten / (1024.0 * 1024.0))
+        return if (ok) {
+            BridgeActionResult(
+                success = true,
+                summary = "$actionTitle đã giải nén & nạp $count tệp ($format • $sizeMb) vào $destDirPath.",
+                logs = listOf(
+                    "Nguồn: $sourceLabel",
+                    "Đích: $destDirPath",
+                    "Định dạng: $format • Tổng ghi: $sizeMb ($count tệp)"
+                ) + sampleLogs
+            )
+        } else {
+            BridgeActionResult(
+                success = false,
+                summary = error.ifBlank { "Giải nén qua $actionTitle thất bại ($destDirPath)." },
+                logs = listOf("Nguồn: $sourceLabel", "Đích: $destDirPath") + sampleLogs
+            )
+        }
+    }
 
     suspend fun deletePath(targetPath: String): BridgeActionResult = withContext(Dispatchers.IO) {
         val service = fileService ?: return@withContext BridgeActionResult(

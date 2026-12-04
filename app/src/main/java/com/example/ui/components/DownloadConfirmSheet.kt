@@ -218,7 +218,11 @@ fun DownloadConfirmBottomSheet(
                                 tint = colors.error
                             )
                             Text(
-                                text = "Không thể tự tách link — dùng tải trong app",
+                                text = if (downloadState.needsBrowserVerification) {
+                                    "MediaFire yêu cầu xác minh nhanh"
+                                } else {
+                                    "Tải xuống gặp gián đoạn"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.error
                             )
@@ -245,7 +249,7 @@ fun DownloadConfirmBottomSheet(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Tải trong app (WebView)",
+                                    text = "Mở xác minh WebView",
                                     color = colors.accentText,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -319,7 +323,9 @@ fun DownloadConfirmBottomSheet(
                     downloadState is DownloadState.Error -> {
                         Button(
                             onClick = {
-                                if (onDirectDownloadResolved != null) {
+                                if (!downloadState.needsBrowserVerification) {
+                                    onConfirmDownload()
+                                } else if (onDirectDownloadResolved != null) {
                                     showWebViewResolver = true
                                 } else {
                                     runCatching {
@@ -340,20 +346,20 @@ fun DownloadConfirmBottomSheet(
                             )
                         ) {
                             Icon(
-                                imageVector = if (onDirectDownloadResolved != null) {
+                                imageVector = if (downloadState.needsBrowserVerification && onDirectDownloadResolved != null) {
                                     Icons.Rounded.Language
                                 } else {
-                                    Icons.AutoMirrored.Rounded.OpenInNew
+                                    Icons.Rounded.CloudDownload
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (onDirectDownloadResolved != null) {
-                                    "Tải MediaFire"
+                                text = if (downloadState.needsBrowserVerification && onDirectDownloadResolved != null) {
+                                    "Xác minh tải"
                                 } else {
-                                    stringResource(R.string.open_in_browser)
+                                    "Thử tải lại"
                                 },
                                 fontWeight = FontWeight.Bold
                             )

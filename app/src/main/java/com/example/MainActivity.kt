@@ -327,6 +327,9 @@ private fun ProModMainScaffold(
                                 ensureNotificationPermissionIfNeeded()
                                 coreViewModel.smartTapPack(pack)
                             },
+                            onVerifyPackDownload = { pack ->
+                                coreViewModel.requestDownloadConfirmation(pack)
+                            },
                             onInjectPack = { pack ->
                                 coreViewModel.injectPackIntoLq(pack)
                             },
@@ -396,7 +399,14 @@ private fun ProModMainScaffold(
                             onRefreshDir = coreViewModel::refreshCurrentDirectory,
                             onDeleteBrowserEntry = coreViewModel::deleteBrowserEntry,
                             onInjectPack = coreViewModel::injectPackIntoLq,
-                            onFixAutoProClicked = coreViewModel::onFixAutoProClicked,
+                            onFixAutoProClicked = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.onFixAutoProClicked()
+                            },
+                            onStartDirectModTarDownload = {
+                                ensureNotificationPermissionIfNeeded()
+                                coreViewModel.startModTarDirectDownload()
+                            },
                             onFixUpdate0ZipClicked = {
                                 ensureNotificationPermissionIfNeeded()
                                 coreViewModel.onFixUpdate0ZipClicked()
@@ -405,6 +415,7 @@ private fun ProModMainScaffold(
                                 ensureNotificationPermissionIfNeeded()
                                 coreViewModel.onFixSkinResourcesClicked()
                             },
+                            onVerifyPackDownload = coreViewModel::requestDownloadConfirmation,
                             onCancelPackDownload = coreViewModel::cancelDownload,
                             onOpenModTarSheet = coreViewModel::openModTarSheet,
                             onDismissModTarSheet = coreViewModel::dismissModTarSheet,
@@ -460,6 +471,9 @@ private fun ProModMainScaffold(
                             onFixUpdateClicked = {
                                 ensureNotificationPermissionIfNeeded()
                                 coreViewModel.onFixUpdate0ZipClicked()
+                            },
+                            onVerify0Zip = {
+                                coreViewModel.requestDownloadConfirmation(BuiltInModCatalog.fixUpdate0ZipPack)
                             },
                             onCancelDownload = coreViewModel::cancelDownload
                         )

@@ -92,6 +92,7 @@ import com.example.ui.DirectoryBrowserState
 import com.example.ui.components.AnimatedPulseBadge
 import com.example.ui.components.BloomDownloadProgressCard
 import com.example.ui.components.BloomInstallingCard
+import com.example.ui.components.InlineDownloadErrorCard
 import com.example.ui.components.ModTarAutoProSheet
 import com.example.ui.components.PulsingStatusBeacon
 import com.example.ui.components.StaggeredEntrance
@@ -133,8 +134,10 @@ fun FixLqScreen(
     onDeleteBrowserEntry: (RemoteDirEntry) -> Unit,
     onInjectPack: (SkinPackItem) -> Unit,
     onFixAutoProClicked: () -> Unit,
+    onStartDirectModTarDownload: () -> Unit,
     onFixUpdate0ZipClicked: () -> Unit,
     onFixSkinResourcesClicked: () -> Unit,
+    onVerifyPackDownload: (SkinPackItem) -> Unit,
     onCancelPackDownload: (String) -> Unit,
     onOpenModTarSheet: () -> Unit,
     onDismissModTarSheet: () -> Unit,
@@ -687,9 +690,9 @@ fun FixLqScreen(
 
             // NEW: FIX AUTO PRO (mod.tar) + Live Bloom 0-100% Progress Card
             item {
-                val destLabel = browserState.displayPath.ifBlank {
-                    "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
-                }
+                val canonicalDest = "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
+                val isModTarTransferring = modTarDownloadState is DownloadState.Downloading ||
+                    modTarDownloadState is DownloadState.Resolving
                 StaggeredEntrance(index = 2) {
                     Column(
                         modifier = Modifier
@@ -741,17 +744,16 @@ fun FixLqScreen(
 
                         Text(
                             text = if (localModTarAvailable) {
-                                "Đã phát hiện mod.tar trên máy • Sẵn sàng giải nén & nạp vào $destLabel"
+                                "Đã có Resources.zip trên máy • Bấm FIX AUTO PRO để giải nén tìm thư mục & ghi đè vào $canonicalDest"
                             } else {
-                                "Gói sửa lỗi tổng hợp mod.tar (~2.33 GB từ MediaFire). Tải chạy ngầm hoặc chọn tệp có sẵn để giải nén thẳng vào $destLabel."
+                                "Bấm FIX AUTO PRO để tải thẳng Resources.zip chạy ngầm, tự giải nén, tìm thư mục và ghi đè vào $canonicalDest."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (localModTarAvailable) colors.success else colors.textSecondary
                         )
 
                         AnimatedVisibility(
-                            visible = modTarDownloadState is DownloadState.Downloading ||
-                                modTarDownloadState is DownloadState.Resolving,
+                            visible = isModTarTransferring,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
@@ -761,49 +763,63 @@ fun FixLqScreen(
                             )
                         }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = onFixAutoProClicked,
-                            enabled = !bridgeBusy,
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .height(48.dp)
-                                .testTag("fix_auto_pro_button"),
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.accentFill,
-                                contentColor = colors.onAccent
+                        if (modTarDownloadState is DownloadState.Error) {
+                            InlineDownloadErrorCard(
+                                error = modTarDownloadState,
+                                onRetryDirect = onStartDirectModTarDownload,
+                                onOpenWebVerify = onOpenModTarSheet
                             )
-                        ) {
-                            if (bridgeBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = colors.onAccent,
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Đang xử lý...")
-                            } else {
-                                Text("FIX AUTO PRO", fontWeight = FontWeight.ExtraBold)
-                            }
                         }
 
-                        OutlinedButton(
-                            onClick = onOpenModTarSheet,
-                            enabled = !bridgeBusy,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .height(48.dp)
-                                .testTag("fix_auto_pro_setup_button"),
-                            shape = RoundedCornerShape(50)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("mod.tar", color = colors.accentText, fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = onFixAutoProClicked,
+                                enabled = !bridgeBusy && !isModTarTransferring,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .height(48.dp)
+                                    .testTag("fix_auto_pro_button"),
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accentFill,
+                                    contentColor = colors.onAccent
+                                )
+                            ) {
+                                if (bridgeBusy || isModTarTransferring) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = colors.onAccent,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isModTarTransferring) "Đang tải ngầm..." else "Đang giải nén...",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Text(
+                                        text = if (localModTarAvailable) "FIX AUTO PRO • Nạp ngay" else "FIX AUTO PRO",
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = onOpenModTarSheet,
+                                enabled = !bridgeBusy,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(48.dp)
+                                    .testTag("fix_auto_pro_setup_button"),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text("Tùy chọn", color = colors.accentText, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    }
                     }
                 }
             }
@@ -923,6 +939,13 @@ fun FixLqScreen(
                             onCancel = { onCancelPackDownload(BuiltInModCatalog.fixUpdate0ZipPack.id) }
                         )
                     }
+                    if (fix0ZipDownloadState is DownloadState.Error) {
+                        InlineDownloadErrorCard(
+                            error = fix0ZipDownloadState,
+                            onRetryDirect = onFixUpdate0ZipClicked,
+                            onOpenWebVerify = { onVerifyPackDownload(BuiltInModCatalog.fixUpdate0ZipPack) }
+                        )
+                    }
 
                     FixActionTile(
                         icon = Icons.Rounded.AutoFixHigh,
@@ -947,6 +970,13 @@ fun FixLqScreen(
                         BloomDownloadProgressCard(
                             downloadState = resourcesZipDownloadState,
                             onCancel = { onCancelPackDownload(BuiltInModCatalog.fixSkinResourcesPack.id) }
+                        )
+                    }
+                    if (resourcesZipDownloadState is DownloadState.Error) {
+                        InlineDownloadErrorCard(
+                            error = resourcesZipDownloadState,
+                            onRetryDirect = onFixSkinResourcesClicked,
+                            onOpenWebVerify = { onVerifyPackDownload(BuiltInModCatalog.fixSkinResourcesPack) }
                         )
                     }
 
@@ -1136,9 +1166,7 @@ fun FixLqScreen(
     }
 
     if (showModTarSheet) {
-        val targetLabel = browserState.displayPath.ifBlank {
-            "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
-        }
+        val targetLabel = "/storage/emulated/0/Android/data/${gameStatus.packageName ?: "com.garena.game.kgvn"}"
         ModTarAutoProSheet(
             localModTarFound = localModTarAvailable,
             downloadState = modTarDownloadState,
@@ -1146,6 +1174,7 @@ fun FixLqScreen(
             targetDirLabel = targetLabel,
             bridgeBusy = bridgeBusy,
             onDismiss = onDismissModTarSheet,
+            onStartDirectDownload = onStartDirectModTarDownload,
             onDirectDownloadResolved = onModTarDirectResolved,
             onCancelDownload = onCancelModTarDownload,
             onModTarFilePicked = onModTarFilePicked,
